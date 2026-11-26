@@ -20,7 +20,8 @@ parameters:
   - name: buildConfiguration
     type: string
     default: Release
-  - name: dotnetVersion
+  # Runtime for the net8.0 tests and the Function App; the SDK version comes from global.json.
+  - name: dotnetRuntimeVersion
     type: string
     default: 8.0.x
   # Runs the Blob lease and publishing tests against Azurite. When false they are skipped.
@@ -41,17 +42,25 @@ jobs:
   - checkout: self
 
   - task: UseDotNet@2
-    displayName: Install .NET SDK ${{ parameters.dotnetVersion }}
+    displayName: Install .NET SDK from global.json
     inputs:
       packageType: sdk
-      version: ${{ parameters.dotnetVersion }}
+      useGlobalJson: true
+
+  - task: UseDotNet@2
+    displayName: Install .NET ${{ parameters.dotnetRuntimeVersion }} runtime
+    inputs:
+      packageType: runtime
+      version: ${{ parameters.dotnetRuntimeVersion }}
 
   - pwsh: |
       $sdk = dotnet --version
       Write-Host ".NET SDK: $sdk"
+      dotnet --list-runtimes
       Write-Host "PowerShell: $($PSVersionTable.PSVersion)"
-      if ([version]($sdk -replace '-.*$') -lt [version]'8.0') {
-          throw "Build requires the .NET 8 SDK or newer; found $sdk."
+      # .slnx solution files need SDK 9.0.200 or newer.
+      if ([version]($sdk -replace '-.*$') -lt [version]'9.0.200') {
+          throw "Build requires .NET SDK 9.0.200 or newer to read LocalDependencyCache.slnx; found $sdk."
       }
     displayName: Verify .NET SDK requirements
 

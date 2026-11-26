@@ -25,7 +25,7 @@ resources:
 variables:
   - name: buildConfiguration
     value: Release
-  - name: dotnetVersion
+  - name: dotnetRuntimeVersion
     value: 8.0.x
 
 stages:
@@ -37,7 +37,6 @@ stages:
       jobName: BuildPkg
       displayName: Build packages
       buildConfiguration: ${{ variables.buildConfiguration }}
-      dotnetVersion: ${{ variables.dotnetVersion }}
 
 - stage: Compliance
   displayName: Compliance
@@ -70,7 +69,7 @@ stages:
       displayName: .NET on Windows
       imageName: windows-latest
       buildConfiguration: ${{ variables.buildConfiguration }}
-      dotnetVersion: ${{ variables.dotnetVersion }}
+      dotnetRuntimeVersion: ${{ variables.dotnetRuntimeVersion }}
 
   # Linux matches the Azure Functions host, so it also builds a real cache from the live Gallery.
   - template: test.yml
@@ -79,7 +78,7 @@ stages:
       displayName: .NET on Ubuntu
       imageName: ubuntu-latest
       buildConfiguration: ${{ variables.buildConfiguration }}
-      dotnetVersion: ${{ variables.dotnetVersion }}
+      dotnetRuntimeVersion: ${{ variables.dotnetRuntimeVersion }}
       runGallerySmokeTest: true
 
   - template: test.yml
@@ -88,4 +87,4 @@ stages:
       displayName: .NET on macOS
       imageName: macOS-latest
       buildConfiguration: ${{ variables.buildConfiguration }}
-      dotnetVersion: ${{ variables.dotnetVersion }}
+      dotnetRuntimeVersion: ${{ variables.dotnetRuntimeVersion }}

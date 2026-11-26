@@ -37,6 +37,10 @@ The intended flow is:
 - `.ci`
   - `ci.yml`: Azure DevOps CI pipeline (PRs and `main`: build, compliance, tests on three OSes)
   - `build.yml`, `test.yml`, `release.yml`: job templates shared by both pipelines
+- `.pipelines/LocalDependencyCache.yml`
+  - OneBranch official pipeline: builds, signs, and packs `LocalDependencyCache.Query`, then optionally
+    publishes it to an Azure Artifacts feed and (after manual validation) NuGet.org. Uses
+    `.config/tsaoptions.json` for CodeQL/TSA bug filing.
 
 ## Implementation overview
 
@@ -227,7 +231,8 @@ Common settings:
 
 ### Prerequisites
 
-- .NET 8 SDK
+- .NET SDK 10.0.100 or newer (pinned by [global.json](global.json); SDK 9.0.200+ is the minimum that can read the `.slnx` solution file)
+- .NET 8 runtime (the Function App and tests target `net8.0`)
 - Internet access to `https://www.powershellgallery.com`
 
 Optional for full Functions-host testing:
@@ -587,7 +592,7 @@ There are two pipelines, built from four job templates in [.ci](.ci):
 `packageName`, `poolName` (default `1ES`), and `imageOverride` (default `PSMMS2019-Secure`). The release jobs
 need those NuGet service connections and that agent pool to exist in the Azure DevOps project.
 
-`.ci/test.yml` parameters: `jobName`, `imageName`, `displayName`, `buildConfiguration`, `dotnetVersion`,
+`.ci/test.yml` parameters: `jobName`, `imageName`, `displayName`, `buildConfiguration`, `dotnetRuntimeVersion`,
 `runBlobTests` (default `true`), and `runGallerySmokeTest` (default `false`).
 
 ### First deployment

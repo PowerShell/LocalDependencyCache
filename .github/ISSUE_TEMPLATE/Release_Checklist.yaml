@@ -1,0 +1,43 @@
+name: Release Checklist 🚀
+description: Maintainers Only - Release Checklist
+labels: Needs-Triage
+body:
+- type: markdown
+  attributes:
+    value: >
+      This template is for maintainers to create an issue to track the release process of the
+      `LocalDependencyCache.Query` NuGet package.
+      Please **only** use this template if you are a maintainer.
+- type: checkboxes
+  attributes:
+    label: Before Releasing
+    options:
+    - label: If the public query API or the SQLite schema changed, update README.md and SQLITE_SCHEMA.md (in a separate PR).
+      required: true
+    - label: Manually update `<Version>` in src/LocalDependencyCache.Query/LocalDependencyCache.Query.csproj.  
+             A version that has been pushed to a feed cannot be replaced.
+      required: true
+- type: checkboxes
+  attributes:
+    label: Kick off Test Release
+    options:
+    - label: Make sure the latest CI pipeline run (`.ci/ci.yml`) on `main` is green, including the Compliance and Test stages.
+      required: true
+    - label: Kick off a test run of the official release pipeline (`.pipelines/LocalDependencyCache.yml`) by clicking 'Run Pipeline' and ensuring that 'Publish to Azure Artifacts feed' and 'Publish to NuGet.org' are both unchecked.  
+             Hit 'Run' to start the pipeline.  
+             ⚠️ Note that this will NOT publish the package, but will create a signed package in the `drop_stagebuild_jobbuild` artifact that you can manually download and test before publishing.
+      required: true
+    - label: Test the package created through the release pipeline, including from a .NET Framework 4.7.2 (PSResourceGet) project, against a current published cache.
+      required: true
+- type: checkboxes
+  attributes:
+    label: Release
+    options:
+    - label: Kick off full release pipeline.
+      required: true
+    - label: Kick off the official release pipeline (`.pipelines/LocalDependencyCache.yml`) by clicking 'Run Pipeline' and checking 'Publish to Azure Artifacts feed' and/or 'Publish to NuGet.org'.  
+             Hit 'Run' to start the pipeline, then approve the manual validation for NuGet.org.  
+             ⚠️ Note that this will publish the package.
+      required: true
+    - label: After the release pipeline has completed, test by installing the package from the Azure Artifacts feed and/or NuGet.org.
+      required: true

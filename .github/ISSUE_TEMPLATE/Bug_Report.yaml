@@ -1,0 +1,93 @@
+name: Bug report 🐛
+description: Report errors or unexpected behavior 🤔
+labels: Needs-Triage
+body:
+- type: markdown
+  attributes:
+    value: >
+      This repository is **ONLY** for the PowerShell Gallery dependency cache: the cache sync service
+      (Azure Function), the published SQLite cache and manifest, and the `LocalDependencyCache.Query` library.
+
+      For issues with the `Find-PSResource`, `Install-PSResource`, or other PSResourceGet cmdlets, please use the
+      [PSResourceGet repo](https://github.com/PowerShell/PSResourceGet).
+
+      For problems with packages on the PowerShell Gallery itself, please use the
+      [PowerShell Gallery repo](https://github.com/PowerShell/PowerShellGallery).
+- type: checkboxes
+  attributes:
+    label: Prerequisites
+    options:
+    - label: Write a descriptive title.
+      required: true
+    - label: Make sure you are able to repro it with the latest published cache and the latest version of `LocalDependencyCache.Query`.
+      required: true
+    - label: Search the existing issues.
+      required: true
+- type: dropdown
+  attributes:
+    label: Area
+    description: Which part of the cache is affected?
+    options:
+    - Query library (LocalDependencyCache.Query)
+    - Cache contents (missing, stale, or wrong packages, tags, or dependencies)
+    - Cache download (manifest, artifact, or CDN)
+    - Cache sync service (Azure Function)
+    - Other
+  validations:
+    required: true
+- type: textarea
+  attributes:
+    label: Steps to reproduce
+    description: >
+      List of steps, sample code, failing test or link to a project that reproduces the behavior.
+      For cache contents issues, include the package name and version and the query you ran.
+      Make sure you place a stack trace inside a code (```) block to avoid linking unrelated issues.
+    placeholder: >
+      I am experiencing a problem with X.
+      I think Y should be happening but Z is actually happening.
+  validations:
+    required: true
+- type: textarea
+  attributes:
+    label: Expected behavior
+    render: console
+    placeholder: |
+      PS> $client.FindByCommandName('Get-AzContext')
+      Id          Version
+      --          -------
+      Az.Accounts 5.5.5
+  validations:
+    required: true
+- type: textarea
+  attributes:
+    label: Actual behavior
+    render: console
+    placeholder: |
+      PS> $client.FindByCommandName('Get-AzContext')
+      (no results)
+  validations:
+    required: true
+- type: textarea
+  attributes:
+    label: Error details
+    description: Paste the verbatim exception, including the stack trace, or `Get-Error` output if PowerShell returned an error.
+    render: console
+    placeholder: PS> Get-Error
+- type: textarea
+  attributes:
+    label: Environment data
+    description: >
+      Paste the `version` and `lastModifiedUtc` from the cache manifest you used, the `LocalDependencyCache.Query`
+      version, and the output of the command below.
+    render: powershell
+    placeholder: |
+      PS> Get-Module Microsoft.PowerShell.PSResourceGet; $PSVersionTable | Format-Table; [System.Runtime.InteropServices.RuntimeInformation]::FrameworkDescription
+  validations:
+    required: true
+- type: textarea
+  attributes:
+    label: Visuals
+    description: >
+      Please upload images or animations that can be used to reproduce issues in the area below.
+      Try the [Steps Recorder](https://support.microsoft.com/en-us/windows/record-steps-to-reproduce-a-problem-46582a9b-620f-2e36-00c9-04e25d784e47)
+      on Windows or [Screenshot](https://support.apple.com/en-us/HT208721) on macOS.

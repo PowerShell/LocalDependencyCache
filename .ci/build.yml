@@ -21,9 +21,6 @@ parameters:
   - name: buildConfiguration
     type: string
     default: Release
-  - name: dotnetVersion
-    type: string
-    default: 8.0.x
 
 jobs:
 - job: ${{ parameters.jobName }}
@@ -34,10 +31,10 @@ jobs:
   - checkout: self
 
   - task: UseDotNet@2
-    displayName: Install .NET SDK ${{ parameters.dotnetVersion }}
+    displayName: Install .NET SDK from global.json
     inputs:
       packageType: sdk
-      version: ${{ parameters.dotnetVersion }}
+      useGlobalJson: true
 
   - pwsh: |
       Get-ChildItem -Path env: | Out-String -Width 9999 -Stream | Write-Verbose -Verbose

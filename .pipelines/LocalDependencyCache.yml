@@ -1,0 +1,307 @@
+# OneBranch official pipeline: build, sign, and pack the LocalDependencyCache.Query NuGet package,
+# then optionally publish it to an Azure Artifacts feed and/or NuGet.org.
+#
+# Run manually; choose the publish targets at queue time. The Azure Function itself is deployed by
+# azure-pipelines.yml and is not signed or published here.
+
+name: LocalDependencyCache-Release-$(Build.BuildId)
+trigger: none
+pr:
+  branches:
+    include:
+    - main
+    - release*
+
+parameters: # parameters are shown up in ADO UI in a build queue time
+- name: 'debug'
+  displayName: 'Enable debug output'
+  type: boolean
+  default: false
+- name: 'releaseAdoFeed'
+  displayName: 'Publish to Azure Artifacts feed'
+  type: boolean
+  default: false
+- name: 'releaseNuGetOrg'
+  displayName: 'Publish to NuGet.org'
+  type: boolean
+  default: false
+
+variables:
+  - name: DOTNET_CLI_TELEMETRY_OPTOUT
+    value: 1
+  - name: POWERSHELL_TELEMETRY_OPTOUT
+    value: 1
+  - name: system.debug
+    value: ${{ parameters.debug }}
+  - name: WindowsContainerImage
+    value: onebranch.azurecr.io/windows/ltsc2022/vse2022:latest # Docker image which is used to build the project https://aka.ms/obpipelines/containers
+  - name: packageName
+    value: LocalDependencyCache.Query
+  # Azure Artifacts feed and the Azure DevOps service connection that can push to it.
+  - name: adoFeedUrl
+    value: https://pkgs.dev.azure.com/powershell-rel/PowerShell/_packaging/PSCore-Release/nuget/v3/index.json
+  - name: adoFeedServiceConnection
+    value: mscodehub-PushToPSRelFeed-ADO
+  # NuGet service connection (external NuGet server) holding the NuGet.org API key.
+  - name: nugetOrgServiceConnection
+    value: NuGetOrgPush
+
+resources:
+  repositories:
+    - repository: onebranchTemplates
+      type: git
+      name: OneBranch.Pipelines/GovernedTemplates
+      ref: refs/heads/main
+
+extends:
+  template: v2/OneBranch.Official.CrossPlat.yml@onebranchTemplates
+  parameters:
+    featureFlags:
+      WindowsHostVersion: '1ESWindows2022'
+    release:
+      category: NonAzure
+    globalSdl:
+      disableLegacyManifest: true
+      sbom:
+        enabled: true
+        packageName: LocalDependencyCache.Query
+      codeql:
+        tsaEnabled: true
+        compiled:
+          enabled: true
+      credscan:
+        enabled: true
+        scanFolder: $(Build.SourcesDirectory)\LocalDependencyCache
+      binskim:
+        enabled: true
+      apiscan:
+        enabled: false
+
+    stages:
+    - stage: stagebuild
+      displayName: Build and package LocalDependencyCache.Query
+      jobs:
+      - job: jobbuild
+        displayName: Build, sign, and pack LocalDependencyCache.Query
+        variables: # More settings at https://aka.ms/obpipelines/yaml/jobs
+        - name: ob_outputDirectory
+          value: '$(Build.ArtifactStagingDirectory)/ONEBRANCH_ARTIFACT'
+        - name: repoRoot
+          value: $(Build.SourcesDirectory)\LocalDependencyCache
+        - name: ob_sdl_tsa_configFile
+          value: $(Build.SourcesDirectory)\LocalDependencyCache\.config\tsaoptions.json
+        - name: projectPath
+          value: $(repoRoot)\src\LocalDependencyCache.Query\LocalDependencyCache.Query.csproj
+        - name: signSrcPath
+          value: $(repoRoot)\src\LocalDependencyCache.Query\bin\Release\netstandard2.0
+        - name: packOutPath
+          value: $(repoRoot)\out\nupkg
+        - name: ob_sdl_sbom_enabled
+          value: true
+        - name: ob_signing_setup_enabled
+          value: true
+        #CodeQL tasks added manually to workaround signing failures
+        - name: ob_sdl_codeql_compiled_enabled
+          value: false
+        pool:
+          type: windows
+        steps:
+        - checkout: self
+          env:
+            ob_restore_phase: true # Set ob_restore_phase to run this step before '🔒 Setup Signing' step.
+
+        - pwsh: |
+            if (-not (Test-Path $(repoRoot)/.config/tsaoptions.json)) {
+              Get-ChildItem $(Build.SourcesDirectory) -recurse -ErrorAction SilentlyContinue
+              throw "tsaoptions.json does not exist under $(repoRoot)/.config"
+            }
+          displayName: Test if tsaoptions.json exists
+          env:
+            ob_restore_phase: true # Set ob_restore_phase to run this step before '🔒 Setup Signing' step.
+
+        - pwsh: |
+            Get-ChildItem env:
+          displayName: Capture Environment
+          env:
+            ob_restore_phase: true # Set ob_restore_phase to run this step before '🔒 Setup Signing' step.
+
+        - task: UseDotNet@2
+          displayName: 'Install .NET SDK from global.json'
+          env:
+            ob_restore_phase: true # Set ob_restore_phase to run this step before '🔒 Setup Signing' step.
+          inputs:
+            packageType: 'sdk'
+            useGlobalJson: true
+            workingDirectory: $(repoRoot)
+
+        - task: CodeQL3000Init@0 # Add CodeQL Init task right before your 'Build' step.
+          env:
+            ob_restore_phase: true # Set ob_restore_phase to run this step before '🔒 Setup Signing' step.
+          inputs:
+            Enabled: true
+            AnalyzeInPipeline: false
+            Language: csharp
+
+        # Restore and build here; packing happens after signing and must not touch the network.
+        - pwsh: |
+            dotnet build "$(projectPath)" --configuration Release
+            if ($LASTEXITCODE) { throw "dotnet build failed with exit code $LASTEXITCODE." }
+            Get-ChildItem "$(signSrcPath)"
+          displayName: Execute build
+          env:
+            ob_restore_phase: true # Set ob_restore_phase to run this step before '🔒 Setup Signing' step.
+
+        - task: CodeQL3000Finalize@0 # Add CodeQL Finalize task right after your 'Build' step.
+          condition: always()
+          env:
+            ob_restore_phase: true # Set ob_restore_phase to run this step before '🔒 Setup Signing' step.
+
+        # Only LocalDependencyCache.Query.dll ships in the package; its dependencies
+        # (Microsoft.Data.Sqlite, NuGet.Versioning) are NuGet package references, not bundled files.
+        - task: onebranch.pipeline.signing@1
+          displayName: Sign 1st party files
+          inputs:
+            command: 'sign'
+            signing_profile: external_distribution
+            files_to_sign: '$(packageName).dll'
+            search_root: $(signSrcPath)
+
+        - pwsh: |
+            $dll = Join-Path '$(signSrcPath)' '$(packageName).dll'
+            $sig = Get-AuthenticodeSignature -FilePath $dll
+            Write-Host "Signature status: $($sig.Status); subject: $($sig.SignerCertificate.Subject)"
+            if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notlike '*Microsoft*') {
+              throw "$dll is not signed by Microsoft."
+            }
+          displayName: Validate 1st party files were signed
+
+        # --no-build packs the signed binary from the build output instead of rebuilding it.
+        - pwsh: |
+            dotnet pack "$(projectPath)" --configuration Release --no-build --output "$(packOutPath)"
+            if ($LASTEXITCODE) { throw "dotnet pack failed with exit code $LASTEXITCODE." }
+
+            # Confirm the packed DLL is the signed one.
+            $nupkg = Get-ChildItem -Path "$(packOutPath)" -Filter '$(packageName).*.nupkg' | Where-Object Name -notlike '*.snupkg' | Select-Object -First 1
+            $inspect = Join-Path '$(Agent.TempDirectory)' 'nupkg-inspect'
+            Remove-Item -Path $inspect -Recurse -Force -ErrorAction Ignore
+            [System.IO.Compression.ZipFile]::ExtractToDirectory($nupkg.FullName, $inspect)
+            $packedDll = Join-Path $inspect 'lib/netstandard2.0/$(packageName).dll'
+            if ((Get-AuthenticodeSignature -FilePath $packedDll).Status -ne 'Valid') {
+              throw "The DLL inside $($nupkg.Name) is not signed."
+            }
+            Get-ChildItem "$(packOutPath)"
+          displayName: Create nupkg for publishing
+
+        # Sign only the .nupkg; symbol packages (.snupkg) must not be signed.
+        - task: onebranch.pipeline.signing@1
+          displayName: Sign nupkg
+          inputs:
+            command: 'sign'
+            signing_profile: external_distribution
+            files_to_sign: '*.nupkg'
+            search_root: '$(packOutPath)'
+
+        - task: CopyFiles@2
+          displayName: "Copy packages to ob_outputDirectory - '$(ob_outputDirectory)'"
+          inputs:
+            SourceFolder: $(packOutPath)
+            Contents: |
+              $(packageName).*.nupkg
+              $(packageName).*.snupkg
+            TargetFolder: $(ob_outputDirectory)
+
+        - pwsh: |
+            Write-Host "Contents of ob_outputDirectory:"
+            Get-ChildItem "$(ob_outputDirectory)" -Recurse
+          displayName: Find signed nupkg
+
+    - stage: releaseAdoFeed
+      displayName: 'Publish package to Azure Artifacts feed'
+      dependsOn: stagebuild
+      condition: and(succeeded(), ${{ eq(parameters.releaseAdoFeed, true) }})
+      jobs:
+      - job: releaseAdoFeedJob
+        displayName: Publish to Azure Artifacts feed
+        variables:
+        - name: ob_outputDirectory
+          value: '$(Build.ArtifactStagingDirectory)/ONEBRANCH_ARTIFACT'
+        pool:
+          type: windows
+        steps:
+        - task: DownloadPipelineArtifact@2
+          inputs:
+            targetPath: '$(Pipeline.Workspace)/nupkg'
+            artifact: drop_stagebuild_jobbuild
+          displayName: 'Download drop_stagebuild_jobbuild artifact that has the .nupkg file'
+
+        - task: NuGetAuthenticate@1
+          displayName: 'Authenticate to Azure Artifacts feed'
+          inputs:
+            azureDevOpsServiceConnection: '${{ variables.adoFeedServiceConnection }}'
+            feedUrl: '$(adoFeedUrl)'
+
+        - task: UseDotNet@2
+          inputs:
+            packageType: 'sdk'
+            version: '8.0.x'
+          displayName: 'Install .NET SDK'
+
+        - pwsh: |
+            $publishNupkg = Get-ChildItem -Path '$(Pipeline.Workspace)/nupkg' -Filter '$(packageName).*.nupkg' -Recurse -File | Where-Object Name -notlike '*.snupkg' | Select-Object -First 1
+            if (-not $publishNupkg)
+            {
+              throw "No nupkg found under $(Pipeline.Workspace)/nupkg matching $(packageName).*.nupkg"
+            }
+            Write-Verbose -Verbose "Package found at path: $($publishNupkg.FullName)"
+            dotnet nuget push $publishNupkg.FullName --source '$(adoFeedUrl)' --api-key az --skip-duplicate
+            if ($LASTEXITCODE) { throw "dotnet nuget push failed with exit code $LASTEXITCODE." }
+          displayName: 'Push package to Azure Artifacts feed'
+
+    - stage: releaseNuGetOrg
+      displayName: Release LocalDependencyCache.Query to NuGet.org
+      dependsOn: stagebuild
+      condition: and(succeeded(), ${{ eq(parameters.releaseNuGetOrg, true) }})
+      variables:
+        ob_release_environment: 'Production'
+
+      jobs:
+      - job: validation
+        displayName: Manual validation
+        pool:
+          type: server
+        timeoutInMinutes: 14400
+        steps:
+        - task: ManualValidation@0
+          displayName: Wait 24 hours for validation
+          inputs:
+            instructions: Please validate the release
+            timeoutInMinutes: 14400
+
+      - job: NuGetOrgPublish
+        displayName: Publish to NuGet.org
+        dependsOn: validation
+        templateContext:
+          inputs:
+          - input: pipelineArtifact
+            artifactName: drop_stagebuild_jobbuild
+        pool:
+          type: release
+          os: windows
+        variables:
+          ob_outputDirectory: '$(Build.ArtifactStagingDirectory)/ONEBRANCH_ARTIFACT'
+        steps:
+        - task: PowerShell@2
+          inputs:
+            targetType: 'inline'
+            script: |
+              Get-ChildItem "$(Pipeline.Workspace)/" -Recurse
+          displayName: Find signed nupkg
+
+        # nuget push also pushes the matching .snupkg from the same folder.
+        - task: NuGetCommand@2
+          displayName: Push LocalDependencyCache.Query to NuGet.org
+          inputs:
+            command: push
+            packagesToPush: '$(Pipeline.Workspace)/**/$(packageName).*.nupkg'
+            nuGetFeedType: external
+            publishFeedCredentials: ${{ variables.nugetOrgServiceConnection }}

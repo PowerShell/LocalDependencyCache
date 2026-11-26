@@ -33,7 +33,7 @@ variables:
     value: westus2
   - name: buildConfiguration
     value: Release
-  - name: dotnetVersion
+  - name: dotnetRuntimeVersion
     value: 8.0.x
 
 stages:
@@ -47,7 +47,7 @@ stages:
           imageName: ubuntu-latest
           displayName: Build and test on Linux
           buildConfiguration: ${{ variables.buildConfiguration }}
-          dotnetVersion: ${{ variables.dotnetVersion }}
+          dotnetRuntimeVersion: ${{ variables.dotnetRuntimeVersion }}
           runGallerySmokeTest: true
 
       - template: .ci/test.yml
@@ -56,14 +56,13 @@ stages:
           imageName: windows-latest
           displayName: Build and test on Windows
           buildConfiguration: ${{ variables.buildConfiguration }}
-          dotnetVersion: ${{ variables.dotnetVersion }}
+          dotnetRuntimeVersion: ${{ variables.dotnetRuntimeVersion }}
 
       - template: .ci/build.yml
         parameters:
           jobName: Package
           displayName: Package Function App and NuGet package, validate Bicep
           buildConfiguration: ${{ variables.buildConfiguration }}
-          dotnetVersion: ${{ variables.dotnetVersion }}
 
   - stage: Release
     displayName: Release NuGet package
