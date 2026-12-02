@@ -71,7 +71,7 @@ extends:
           enabled: true
       credscan:
         enabled: true
-        scanFolder: $(Build.SourcesDirectory)
+        scanFolder: $(Build.SourcesDirectory)\LocalDependencyCache
       binskim:
         enabled: true
       apiscan:
@@ -87,9 +87,9 @@ extends:
         - name: ob_outputDirectory
           value: '$(Build.ArtifactStagingDirectory)/ONEBRANCH_ARTIFACT'
         - name: repoRoot
-          value: $(Build.SourcesDirectory)
+          value: $(Build.SourcesDirectory)\LocalDependencyCache
         - name: ob_sdl_tsa_configFile
-          value: $(Build.SourcesDirectory)\.config\tsaoptions.json
+          value: $(Build.SourcesDirectory)\LocalDependencyCache\.config\tsaoptions.json
         - name: projectPath
           value: $(repoRoot)\src\LocalDependencyCache.Query\LocalDependencyCache.Query.csproj
         - name: signSrcPath

@@ -41,7 +41,6 @@ extends:
     featureFlags:
       WindowsHostVersion: 1ESWindows2022
     globalSdl:
-      tsaOptionsFile: .config\tsaoptions.json
       policheck:
         break: true # always break the build on policheck issues. You can disable it by setting to 'false'
 
@@ -56,13 +55,25 @@ extends:
         variables:
           - name: ob_outputDirectory
             value: '$(Build.ArtifactStagingDirectory)/ONEBRANCH_ARTIFACT'
+          # OneBranch checks out this repository into a subfolder named after it.
           - name: repoRoot
-            value: $(Build.SourcesDirectory)
+            value: $(Build.SourcesDirectory)\LocalDependencyCache
+          - name: ob_sdl_tsa_configFile
+            value: $(Build.SourcesDirectory)\LocalDependencyCache\.config\tsaoptions.json
           # Lands at $(Pipeline.Workspace)/EV2Specs/ServiceGroupRoot in the release job.
           - name: serviceGroupRoot
             value: $(ob_outputDirectory)/EV2Specs/ServiceGroupRoot
         steps:
         - checkout: self
+          env:
+            ob_restore_phase: true # Set ob_restore_phase to run this step before '🔒 Setup Signing' step.
+
+        - pwsh: |
+            if (-not (Test-Path -Path '$(repoRoot)/LocalDependencyCache.slnx')) {
+              Get-ChildItem -Path '$(Build.SourcesDirectory)' -Depth 1 | ForEach-Object FullName
+              throw "The repository was not checked out to $(repoRoot); see the folders listed above and update repoRoot."
+            }
+          displayName: Verify repository location
           env:
             ob_restore_phase: true # Set ob_restore_phase to run this step before '🔒 Setup Signing' step.
 
@@ -147,7 +158,7 @@ extends:
         - name: ob_release_environment
           value: "Production"
         - name: repoRoot
-          value: $(Build.SourcesDirectory)
+          value: $(Build.SourcesDirectory)\LocalDependencyCache
       jobs:
       - job: Prod_ReleaseJob
         pool:
