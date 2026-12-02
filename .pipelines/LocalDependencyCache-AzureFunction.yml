@@ -197,14 +197,17 @@ extends:
             $null = New-Item -ItemType Directory -Path (Split-Path $root) -Force
             Copy-Item -Path '$(repoRoot)/ev2/ServiceGroupRoot' -Destination (Split-Path $root) -Recurse -Force
 
-            # Fill the service model placeholders in the artifact's copy only; the repository keeps placeholders.
-            $serviceModelPath = Join-Path $root 'ServiceModel.json'
-            $serviceModel = (Get-Content -Path $serviceModelPath -Raw).
-              Replace('__SERVICE_TREE_ID__', $env:EV2_SERVICE_TREE_ID).
-              Replace('__SUBSCRIPTION_ID__', $env:EV2_SUBSCRIPTION_ID)
-            $remaining = @([regex]::Matches($serviceModel, '__[A-Z_]+__') | ForEach-Object Value | Sort-Object -Unique)
-            if ($remaining) { throw "Unreplaced placeholders in ServiceModel.json: $($remaining -join ', ')" }
-            Set-Content -Path $serviceModelPath -Value $serviceModel -NoNewline
+            # Fill placeholders in the artifact's copies only; the repository keeps placeholders. This is plain
+            # substitution at build time, so the specs do not depend on Ev2 scope bindings.
+            $specs = @(Get-ChildItem -Path $root -Recurse -Filter '*.json' | Where-Object FullName -notlike '*\Templates\*')
+            foreach ($spec in $specs) {
+              $text = (Get-Content -Path $spec.FullName -Raw).
+                Replace('__SERVICE_TREE_ID__', $env:EV2_SERVICE_TREE_ID).
+                Replace('__SUBSCRIPTION_ID__', $env:EV2_SUBSCRIPTION_ID)
+              $remaining = @([regex]::Matches($text, '__[A-Z_]+__') | ForEach-Object Value | Sort-Object -Unique)
+              if ($remaining) { throw "Unreplaced placeholders in $($spec.Name): $($remaining -join ', ')" }
+              Set-Content -Path $spec.FullName -Value $text -NoNewline
+            }
 
             # Function App package, referenced by Parameters/DeployFunctionCode.Rollout.Parameters.json.
             $build = New-Item -ItemType Directory -Path (Join-Path $root 'Build') -Force

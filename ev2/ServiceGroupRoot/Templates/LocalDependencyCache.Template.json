@@ -5,12 +5,13 @@
     "_generator": {
       "name": "bicep",
       "version": "0.48.1.52935",
-      "templateHash": "2760828306228294564"
+      "templateHash": "2605079210733518713"
     }
   },
   "parameters": {
     "location": {
-      "type": "string"
+      "type": "string",
+      "defaultValue": "[resourceGroup().location]"
     },
     "namePrefix": {
       "type": "string"

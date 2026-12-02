@@ -17,12 +17,7 @@
             "arm": {
               "templatePath": "Templates\\LocalDependencyCache.Template.json"
             }
-          },
-          "scopeTags": [
-            {
-              "name": "sharedInputs"
-            }
-          ]
+          }
         },
         {
           "name": "FunctionCode-SRDef",
@@ -38,12 +33,7 @@
                 }
               ]
             }
-          },
-          "scopeTags": [
-            {
-              "name": "sharedInputs"
-            }
-          ]
+          }
         }
       ]
     }

@@ -33,7 +33,7 @@ The intended flow is:
 - `infra`
   - Bicep templates for the Azure resources (Function App, storage, Front Door, monitoring)
 - `ev2/ServiceGroupRoot`
-  - Ev2 service model, rollout spec, scope bindings, parameters, compiled ARM template, and the shell
+  - Ev2 service model, rollout spec, parameters, compiled ARM template, and the shell
     script that zip-deploys the Function App
 - `.ci`
   - `ci.yml`: Azure DevOps CI pipeline (PRs and `main`: build, compliance, tests on three OSes)

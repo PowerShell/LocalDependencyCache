@@ -1,4 +1,5 @@
-param location string
+// Defaults to the resource group's location; Ev2 creates the resource group in the region set in its service model.
+param location string = resourceGroup().location
 param namePrefix string
 param timerSchedule string
 param galleryEndpoint string

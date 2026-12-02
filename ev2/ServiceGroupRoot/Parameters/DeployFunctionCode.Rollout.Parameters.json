@@ -21,7 +21,7 @@
         "environmentVariables": [
           {
             "name": "RESOURCE_GROUP",
-            "value": "__RESOURCE_GROUP__"
+            "value": "rg-localdependencycache"
           },
           {
             "name": "FUNCTION_PACKAGE_SAS",
@@ -33,7 +33,7 @@
         "identity": {
           "type": "userAssigned",
           "userAssignedIdentities": [
-            "/subscriptions/__AZURE_SUBSCRIPTION_ID__/resourceGroups/__RESOURCE_GROUP__/providers/Microsoft.ManagedIdentity/userAssignedIdentities/ldcache-deploy"
+            "/subscriptions/__SUBSCRIPTION_ID__/resourceGroups/rg-localdependencycache/providers/Microsoft.ManagedIdentity/userAssignedIdentities/ldcache-deploy"
           ]
         }
       }
