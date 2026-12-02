@@ -2,8 +2,9 @@
 # with Ev2 (infrastructure ARM template + zip deployment of the Function App code).
 #
 # Ev2 specs live in ev2/ServiceGroupRoot. ServiceModel.json keeps __SERVICE_TREE_ID__ and __SUBSCRIPTION_ID__
-# placeholders so the real IDs stay out of the public repository. Set these pipeline variables in Azure DevOps
-# (Edit > Variables, or a variable group); the build fills them into the artifact's copy and fails if unset:
+# placeholders so the real IDs stay out of the public repository. Set these in the LocalDependencyCache-Ev2
+# Library variable group (authorize this pipeline to use it); the build fills them into the artifact's copy
+# and fails if unset:
 #   Ev2ServiceTreeId   - Service Tree ID (GUID)
 #   Ev2SubscriptionId  - Ev2-registered target subscription ID (GUID); mark as secret to keep it out of logs
 
@@ -16,12 +17,16 @@ parameters: # parameters are shown up in ADO UI in a build queue time
   default: false
 
 variables:
-  CDP_DEFINITION_BUILD_COUNT: $[counter('', 0)] # needed for onebranch.pipeline.version task
-  system.debug: ${{ parameters.debug }}
-
-  BuildConfiguration: Release
-
-  WindowsContainerImage: 'onebranch.azurecr.io/windows/ltsc2022/vse2022:latest' # Docker image which is used to build the project
+  # Library variable group holding Ev2ServiceTreeId and Ev2SubscriptionId.
+  - group: LocalDependencyCache-Ev2
+  - name: CDP_DEFINITION_BUILD_COUNT
+    value: $[counter('', 0)] # needed for onebranch.pipeline.version task
+  - name: system.debug
+    value: ${{ parameters.debug }}
+  - name: BuildConfiguration
+    value: Release
+  - name: WindowsContainerImage
+    value: 'onebranch.azurecr.io/windows/ltsc2022/vse2022:latest' # Docker image which is used to build the project
 
 resources:
   repositories:
@@ -71,7 +76,7 @@ extends:
               # An undefined variable is passed through literally as '$(Name)'.
               $value = $values[$name]
               if ([string]::IsNullOrWhiteSpace($value) -or $value -like '$(*)' -or -not [guid]::TryParse($value, [ref][guid]::Empty)) {
-                throw "Set the $name pipeline variable to a GUID (Pipelines > Edit > Variables) before deploying."
+                throw "Set the $name variable to a GUID in the LocalDependencyCache-Ev2 variable group (Pipelines > Library) before deploying."
               }
             }
           displayName: Verify Ev2 pipeline variables are set

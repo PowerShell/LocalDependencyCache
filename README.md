@@ -577,9 +577,9 @@ az bicep build --file infra/resources.bicep --outfile ev2/ServiceGroupRoot/Templ
 The organization requires production pipelines to extend an official OneBranch template; both pipelines
 in `.pipelines/` do.
 
-1. Onboard the service to Ev2, then set two **pipeline variables** in Azure DevOps (Edit > Variables, or a
-   variable group): `Ev2ServiceTreeId` (Service Tree ID) and `Ev2SubscriptionId` (the Ev2-registered
-   target subscription; mark it secret). [ServiceModel.json](ev2/ServiceGroupRoot/ServiceModel.json) keeps
+1. Onboard the service to Ev2, then create a **Library variable group** named `LocalDependencyCache-Ev2`
+   (Pipelines > Library) with `Ev2ServiceTreeId` (Service Tree ID) and `Ev2SubscriptionId` (the
+   Ev2-registered target subscription; mark it secret), and authorize the pipeline to use it. [ServiceModel.json](ev2/ServiceGroupRoot/ServiceModel.json) keeps
    `__SERVICE_TREE_ID__` / `__SUBSCRIPTION_ID__` placeholders so the IDs stay out of this public repository;
    the build substitutes them into the artifact's copy and fails if either variable is missing or not a GUID.
    Ev2's deployment identity needs Owner (or Contributor plus User Access Administrator) on that
