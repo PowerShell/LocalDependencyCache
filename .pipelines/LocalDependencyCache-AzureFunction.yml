@@ -1,0 +1,163 @@
+# OneBranch official pipeline: build the LocalDependencyCache Azure Function and deploy it to production
+# with Ev2 (infrastructure ARM template + zip deployment of the Function App code).
+#
+# Ev2 specs live in ev2/ServiceGroupRoot. ServiceModel.json keeps __SERVICE_TREE_ID__ and __SUBSCRIPTION_ID__
+# placeholders so the real IDs stay out of the public repository. Set these pipeline variables in Azure DevOps
+# (Edit > Variables, or a variable group); the build fills them into the artifact's copy and fails if unset:
+#   Ev2ServiceTreeId   - Service Tree ID (GUID)
+#   Ev2SubscriptionId  - Ev2-registered target subscription ID (GUID); mark as secret to keep it out of logs
+
+trigger: none
+
+parameters: # parameters are shown up in ADO UI in a build queue time
+- name: 'debug'
+  displayName: 'Enable debug output'
+  type: boolean
+  default: false
+
+variables:
+  CDP_DEFINITION_BUILD_COUNT: $[counter('', 0)] # needed for onebranch.pipeline.version task
+  system.debug: ${{ parameters.debug }}
+
+  BuildConfiguration: Release
+
+  WindowsContainerImage: 'onebranch.azurecr.io/windows/ltsc2022/vse2022:latest' # Docker image which is used to build the project
+
+resources:
+  repositories:
+    - repository: templates
+      type: git
+      name: OneBranch.Pipelines/GovernedTemplates
+      ref: master
+
+extends:
+  template: v2/OneBranch.Official.CrossPlat.yml@templates
+  parameters:
+    featureFlags:
+      WindowsHostVersion: 1ESWindows2022
+    globalSdl:
+      tsaOptionsFile: .config\tsaoptions.json
+      policheck:
+        break: true # always break the build on policheck issues. You can disable it by setting to 'false'
+
+    stages:
+    - stage: build
+      displayName: Build Azure Function and Ev2 specs
+      jobs:
+      - job: main
+        displayName: Build Function App and Ev2 ServiceGroupRoot
+        pool:
+          type: windows
+        variables:
+          - name: ob_outputDirectory
+            value: '$(Build.ArtifactStagingDirectory)/ONEBRANCH_ARTIFACT'
+          - name: repoRoot
+            value: $(Build.SourcesDirectory)
+          # Lands at $(Pipeline.Workspace)/EV2Specs/ServiceGroupRoot in the release job.
+          - name: serviceGroupRoot
+            value: $(ob_outputDirectory)/EV2Specs/ServiceGroupRoot
+        steps:
+        - checkout: self
+          env:
+            ob_restore_phase: true # Set ob_restore_phase to run this step before '🔒 Setup Signing' step.
+
+        # Secret variables are not exposed to scripts automatically, so both are mapped through env.
+        - pwsh: |
+            $values = [ordered]@{
+              Ev2ServiceTreeId  = $env:EV2_SERVICE_TREE_ID
+              Ev2SubscriptionId = $env:EV2_SUBSCRIPTION_ID
+            }
+            foreach ($name in $values.Keys) {
+              # An undefined variable is passed through literally as '$(Name)'.
+              $value = $values[$name]
+              if ([string]::IsNullOrWhiteSpace($value) -or $value -like '$(*)' -or -not [guid]::TryParse($value, [ref][guid]::Empty)) {
+                throw "Set the $name pipeline variable to a GUID (Pipelines > Edit > Variables) before deploying."
+              }
+            }
+          displayName: Verify Ev2 pipeline variables are set
+          env:
+            ob_restore_phase: true # Set ob_restore_phase to run this step before '🔒 Setup Signing' step.
+            EV2_SERVICE_TREE_ID: $(Ev2ServiceTreeId)
+            EV2_SUBSCRIPTION_ID: $(Ev2SubscriptionId)
+
+        - task: UseDotNet@2
+          displayName: 'Install .NET SDK from global.json'
+          env:
+            ob_restore_phase: true # Set ob_restore_phase to run this step before '🔒 Setup Signing' step.
+          inputs:
+            packageType: 'sdk'
+            useGlobalJson: true
+            workingDirectory: $(repoRoot)
+
+        # Publishing restores packages, so it runs in the restore phase while the network is available.
+        - pwsh: |
+            $output = Join-Path '$(Agent.TempDirectory)' 'functionapp'
+            dotnet publish '$(repoRoot)/src/LocalDependencyCache.FunctionApp/LocalDependencyCache.FunctionApp.csproj' --configuration $(BuildConfiguration) --output $output
+            if ($LASTEXITCODE) { throw "dotnet publish failed with exit code $LASTEXITCODE." }
+          displayName: Publish Function App
+          env:
+            ob_restore_phase: true # Set ob_restore_phase to run this step before '🔒 Setup Signing' step.
+
+        - pwsh: |
+            $root = '$(serviceGroupRoot)'
+            # Create the parent first: Copy-Item -Recurse into a missing destination renames the folder instead.
+            $null = New-Item -ItemType Directory -Path (Split-Path $root) -Force
+            Copy-Item -Path '$(repoRoot)/ev2/ServiceGroupRoot' -Destination (Split-Path $root) -Recurse -Force
+
+            # Fill the service model placeholders in the artifact's copy only; the repository keeps placeholders.
+            $serviceModelPath = Join-Path $root 'ServiceModel.json'
+            $serviceModel = (Get-Content -Path $serviceModelPath -Raw).
+              Replace('__SERVICE_TREE_ID__', $env:EV2_SERVICE_TREE_ID).
+              Replace('__SUBSCRIPTION_ID__', $env:EV2_SUBSCRIPTION_ID)
+            $remaining = @([regex]::Matches($serviceModel, '__[A-Z_]+__') | ForEach-Object Value | Sort-Object -Unique)
+            if ($remaining) { throw "Unreplaced placeholders in ServiceModel.json: $($remaining -join ', ')" }
+            Set-Content -Path $serviceModelPath -Value $serviceModel -NoNewline
+
+            # Function App package, referenced by Parameters/DeployFunctionCode.Rollout.Parameters.json.
+            $build = New-Item -ItemType Directory -Path (Join-Path $root 'Build') -Force
+            Compress-Archive -Path (Join-Path '$(Agent.TempDirectory)' 'functionapp/*') -DestinationPath (Join-Path $build 'functionapp.zip') -Force
+
+            # Shell extension package: the script runs on Linux, so force LF line endings before archiving.
+            Get-ChildItem -Path (Join-Path $root 'Shell') -Filter '*.sh' | ForEach-Object {
+              $text = [IO.File]::ReadAllText($_.FullName) -replace "`r`n", "`n"
+              [IO.File]::WriteAllText($_.FullName, $text)
+            }
+            tar -cf (Join-Path $root 'deploy-function-code.tar') -C $root Shell
+            if ($LASTEXITCODE) { throw "tar failed with exit code $LASTEXITCODE." }
+
+            # Ev2 build version (rolloutMetadata.buildSource.parameters.versionFile).
+            Set-Content -Path (Join-Path $root 'buildver.txt') -Value '1.0.$(CDP_DEFINITION_BUILD_COUNT)' -NoNewline
+
+            Get-ChildItem -Path $root -Recurse | ForEach-Object { $_.FullName.Substring($root.Length) }
+          displayName: Assemble Ev2 ServiceGroupRoot
+          env:
+            EV2_SERVICE_TREE_ID: $(Ev2ServiceTreeId)
+            EV2_SUBSCRIPTION_ID: $(Ev2SubscriptionId)
+
+    - stage: 'Prod_Release'
+      displayName: Call EV2
+      dependsOn:
+      - build
+      variables:
+        - name: ob_release_environment
+          value: "Production"
+        - name: repoRoot
+          value: $(Build.SourcesDirectory)
+      jobs:
+      - job: Prod_ReleaseJob
+        pool:
+          type: release
+        # The artifact's contents are downloaded to the root of $(Pipeline.Workspace).
+        templateContext:
+          inputs:
+          - input: pipelineArtifact
+            artifactName: drop_build_main
+        steps:
+          - task: vsrm-ev2.vss-services-ev2.adm-release-task.ExpressV2Internal@1
+            displayName: 'Prod Ev2: Deploy'
+            inputs:
+              UseServerMonitorTask: true
+              EndpointProviderType: ApprovalService
+              ApprovalServiceEnvironment: Production
+              ServiceRootPath: '$(Pipeline.Workspace)/EV2Specs/ServiceGroupRoot'
+              RolloutSpecPath: '$(Pipeline.Workspace)/EV2Specs/ServiceGroupRoot/RolloutSpecs/RolloutSpec-Prod.json'

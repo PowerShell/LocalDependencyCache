@@ -1,9 +1,9 @@
 # Job template: package LocalDependencyCache and publish the pipeline artifacts.
 #
 # Artifacts:
-#   functionapp - zipped Function App, deployed by azure-pipelines.yml
-#   infra       - Bicep templates, deployed by azure-pipelines.yml
-#   nupkg       - LocalDependencyCache.Query NuGet package (+ symbols), released by .ci/release.yml
+#   functionapp - zipped Function App (production deploys use .pipelines/LocalDependencyCache-AzureFunction.yml)
+#   infra       - Bicep templates
+#   nupkg       - LocalDependencyCache.Query NuGet package (+ symbols); signed releases use .pipelines/LocalDependencyCache.yml
 #
 # Usage, from a stage's jobs list:
 #   - template: .ci/build.yml
@@ -69,7 +69,21 @@ jobs:
       if ($LASTEXITCODE) { throw "Bicep build failed with exit code $LASTEXITCODE." }
       az bicep lint --file infra/main.bicep
       if ($LASTEXITCODE) { throw "Bicep lint failed with exit code $LASTEXITCODE." }
-    displayName: Validate Bicep
+
+      # Ev2 deploys the committed ARM template; it must match infra/resources.bicep.
+      # The generator metadata (Bicep version, template hash) is ignored so agent Bicep versions can differ.
+      function Get-TemplateBody([string] $json) {
+          $template = $json | ConvertFrom-Json -AsHashtable
+          $template.Remove('metadata')
+          $template | ConvertTo-Json -Depth 100 -Compress
+      }
+      $generated = az bicep build --file infra/resources.bicep --stdout | Out-String
+      if ($LASTEXITCODE) { throw "Bicep build of resources.bicep failed with exit code $LASTEXITCODE." }
+      $committed = Get-Content -Path ev2/ServiceGroupRoot/Templates/LocalDependencyCache.Template.json -Raw
+      if ((Get-TemplateBody $generated) -ne (Get-TemplateBody $committed)) {
+          throw 'ev2/ServiceGroupRoot/Templates/LocalDependencyCache.Template.json is out of date. Run: az bicep build --file infra/resources.bicep --outfile ev2/ServiceGroupRoot/Templates/LocalDependencyCache.Template.json'
+      }
+    displayName: Validate Bicep and Ev2 ARM template
 
   - publish: $(Build.ArtifactStagingDirectory)/functionapp
     displayName: Publish artifact - functionapp

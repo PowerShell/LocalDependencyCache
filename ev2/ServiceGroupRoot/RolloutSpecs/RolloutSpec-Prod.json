@@ -1,0 +1,41 @@
+{
+  "$schema": "https://ev2schema.azure.net/schemas/2020-01-01/rolloutSpecification.json",
+  "contentVersion": "1.0.0.0",
+  "rolloutMetadata": {
+    "serviceModelPath": "ServiceModel.json",
+    "scopeBindingsPath": "ScopeBindings.json",
+    "name": "LocalDependencyCache-Prod",
+    "rolloutType": "Major",
+    "buildSource": {
+      "parameters": {
+        "versionFile": "buildver.txt"
+      }
+    },
+    "notification": {
+      "email": {
+        "to": "americks@microsoft.com;adityap@microsoft.com;annavied@microsoft.com"
+      }
+    }
+  },
+  "orchestratedSteps": [
+    {
+      "name": "DeployInfrastructure",
+      "targetType": "ServiceResource",
+      "targetName": "Infrastructure",
+      "actions": [
+        "deploy"
+      ]
+    },
+    {
+      "name": "DeployFunctionCode",
+      "targetType": "ServiceResource",
+      "targetName": "FunctionCode",
+      "actions": [
+        "Shell/DeployFunctionCode"
+      ],
+      "dependsOn": [
+        "DeployInfrastructure"
+      ]
+    }
+  ]
+}

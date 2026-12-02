@@ -1,0 +1,42 @@
+{
+  "$schema": "https://ev2schema.azure.net/schemas/2020-01-01/rolloutParameters.json",
+  "contentVersion": "1.0.0.0",
+  "shellExtensions": [
+    {
+      "name": "DeployFunctionCode",
+      "type": "DeployFunctionCode",
+      "properties": {
+        "maxExecutionTime": "PT30M"
+      },
+      "package": {
+        "reference": {
+          "path": "deploy-function-code.tar"
+        }
+      },
+      "launch": {
+        "command": [
+          "/bin/bash",
+          "/package/unarchive/Shell/deploy-function-code.sh"
+        ],
+        "environmentVariables": [
+          {
+            "name": "RESOURCE_GROUP",
+            "value": "__RESOURCE_GROUP__"
+          },
+          {
+            "name": "FUNCTION_PACKAGE_SAS",
+            "reference": {
+              "path": "Build\\functionapp.zip"
+            }
+          }
+        ],
+        "identity": {
+          "type": "userAssigned",
+          "userAssignedIdentities": [
+            "/subscriptions/__AZURE_SUBSCRIPTION_ID__/resourceGroups/__RESOURCE_GROUP__/providers/Microsoft.ManagedIdentity/userAssignedIdentities/ldcache-deploy"
+          ]
+        }
+      }
+    }
+  ]
+}

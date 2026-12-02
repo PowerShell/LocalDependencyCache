@@ -2,7 +2,7 @@
 # then optionally publish it to an Azure Artifacts feed and/or NuGet.org.
 #
 # Run manually; choose the publish targets at queue time. The Azure Function itself is deployed by
-# azure-pipelines.yml and is not signed or published here.
+# .pipelines/LocalDependencyCache-AzureFunction.yml (Ev2) and is not signed or published here.
 
 name: LocalDependencyCache-Release-$(Build.BuildId)
 trigger: none
@@ -71,7 +71,7 @@ extends:
           enabled: true
       credscan:
         enabled: true
-        scanFolder: $(Build.SourcesDirectory)\LocalDependencyCache
+        scanFolder: $(Build.SourcesDirectory)
       binskim:
         enabled: true
       apiscan:
@@ -87,9 +87,9 @@ extends:
         - name: ob_outputDirectory
           value: '$(Build.ArtifactStagingDirectory)/ONEBRANCH_ARTIFACT'
         - name: repoRoot
-          value: $(Build.SourcesDirectory)\LocalDependencyCache
+          value: $(Build.SourcesDirectory)
         - name: ob_sdl_tsa_configFile
-          value: $(Build.SourcesDirectory)\LocalDependencyCache\.config\tsaoptions.json
+          value: $(Build.SourcesDirectory)\.config\tsaoptions.json
         - name: projectPath
           value: $(repoRoot)\src\LocalDependencyCache.Query\LocalDependencyCache.Query.csproj
         - name: signSrcPath

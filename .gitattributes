@@ -1,0 +1,2 @@
+# Shell scripts run on Linux (Ev2 shell extensions); keep LF line endings on every platform.
+*.sh text eol=lf

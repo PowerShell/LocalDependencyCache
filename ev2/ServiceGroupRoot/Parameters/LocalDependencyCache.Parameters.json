@@ -1,0 +1,35 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "location": {
+      "value": "__LOCATION__"
+    },
+    "namePrefix": {
+      "value": "ldcache"
+    },
+    "timerSchedule": {
+      "value": "0 0 * * * *"
+    },
+    "galleryEndpoint": {
+      "value": "https://www.powershellgallery.com/api/v2/Search()"
+    },
+    "topPackageCount": {
+      "value": 100
+    },
+    "retainVersions": {
+      "value": 10
+    },
+    "instanceMemoryMB": {
+      "value": 2048
+    },
+    "publicBaseUrl": {
+      "value": ""
+    },
+    "tags": {
+      "value": {
+        "application": "LocalDependencyCache"
+      }
+    }
+  }
+}

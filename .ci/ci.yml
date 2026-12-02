@@ -1,5 +1,5 @@
 # CI pipeline: build packages, run compliance scans, and test on Windows, Linux, and macOS.
-# Deployment and NuGet releases run from azure-pipelines.yml.
+# Production deployment and signed NuGet releases run from the OneBranch pipelines in .pipelines/.
 
 name: $(BuildDefinitionName)-$(date:yyMM).$(date:dd)$(rev:rrr)
 

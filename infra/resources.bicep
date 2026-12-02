@@ -20,6 +20,7 @@ var roles = {
   storageQueueDataContributor: '974c5e8b-45b9-4653-ba55-5f855dd0fb88'
   storageTableDataContributor: '0a9a7e1f-b9d0-4cc4-a60d-0319b160aaa3'
   monitoringMetricsPublisher: '3913510d-42f4-4e42-8a64-420c390055eb'
+  websiteContributor: 'de139f84-1756-47ae-9be6-808fbbe84772'
 }
 
 // ---------------------------------------------------------------------------
@@ -312,7 +313,29 @@ resource appInsightsRoleAssignment 'Microsoft.Authorization/roleAssignments@2022
   }
 }
 
+// ---------------------------------------------------------------------------
+// Deployment identity: used by the Ev2 shell extension to zip-deploy the Function App code.
+// ---------------------------------------------------------------------------
+
+// Fixed name so the Ev2 rollout parameters can reference it; identity names are unique per resource group.
+resource deployIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = {
+  name: '${namePrefix}-deploy'
+  location: location
+  tags: tags
+}
+
+resource deployIdentityRoleAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(functionApp.id, deployIdentity.id, roles.websiteContributor)
+  scope: functionApp
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.websiteContributor)
+    principalId: deployIdentity.properties.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
 output functionAppName string = functionApp.name
+output deployIdentityName string = deployIdentity.name
 output cacheStorageAccountName string = cacheStorage.name
 output publicBaseUrl string = effectiveBaseUrl
 output manifestUrl string = '${effectiveBaseUrl}/latest/psgallery-cache.manifest.json'
