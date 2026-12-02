@@ -63,6 +63,10 @@ extends:
           # Lands at $(Pipeline.Workspace)/EV2Specs/ServiceGroupRoot in the release job.
           - name: serviceGroupRoot
             value: $(ob_outputDirectory)/EV2Specs/ServiceGroupRoot
+          - name: functionAppOut
+            value: $(repoRoot)\out\functionapp
+          - name: signRoot
+            value: $(repoRoot)\out\sign
         steps:
         - checkout: self
           env:
@@ -106,13 +110,79 @@ extends:
             workingDirectory: $(repoRoot)
 
         # Publishing restores packages, so it runs in the restore phase while the network is available.
+        # The Function App runs on Linux: publishing for linux-x64 without an app host leaves out the Windows
+        # .exe and Windows-only native libraries, which would otherwise also need signing.
         - pwsh: |
-            $output = Join-Path '$(Agent.TempDirectory)' 'functionapp'
-            dotnet publish '$(repoRoot)/src/LocalDependencyCache.FunctionApp/LocalDependencyCache.FunctionApp.csproj' --configuration $(BuildConfiguration) --output $output
+            dotnet publish '$(repoRoot)/src/LocalDependencyCache.FunctionApp/LocalDependencyCache.FunctionApp.csproj' --configuration $(BuildConfiguration) --runtime linux-x64 --self-contained false -p:UseAppHost=false --output '$(functionAppOut)'
             if ($LASTEXITCODE) { throw "dotnet publish failed with exit code $LASTEXITCODE." }
           displayName: Publish Function App
           env:
             ob_restore_phase: true # Set ob_restore_phase to run this step before '🔒 Setup Signing' step.
+
+        # Stage every binary that is not already Microsoft-signed: first-party (ours and the Microsoft-named
+        # assemblies generated during the build) and third-party. Files are staged in numbered folders because
+        # some live under the hidden .azurefunctions folder, which signing file patterns can skip.
+        - pwsh: |
+            $publish = '$(functionAppOut)'
+            $map = foreach ($file in Get-ChildItem -Path $publish -Recurse -Force -Include '*.dll', '*.exe') {
+              $signature = Get-AuthenticodeSignature -FilePath $file.FullName
+              if ($signature.Status -eq 'Valid' -and $signature.SignerCertificate.Subject -like '*Microsoft*') { continue }
+              [pscustomobject]@{
+                Kind     = if ($file.Name -like 'LocalDependencyCache*' -or $file.Name -like 'Microsoft*') { 'firstparty' } else { 'thirdparty' }
+                Relative = $file.FullName.Substring($publish.Length).TrimStart('\', '/')
+              }
+            }
+            $index = 0
+            foreach ($entry in $map) {
+              $staged = Join-Path '$(signRoot)' (Join-Path $entry.Kind "$index")
+              $null = New-Item -ItemType Directory -Path $staged -Force
+              Copy-Item -Path (Join-Path $publish $entry.Relative) -Destination $staged
+              $entry | Add-Member -NotePropertyName Staged -NotePropertyValue (Join-Path $staged (Split-Path $entry.Relative -Leaf))
+              $index++
+            }
+            ConvertTo-Json -InputObject @($map) | Set-Content -Path (Join-Path '$(signRoot)' 'map.json')
+            $map | ForEach-Object { Write-Host "$($_.Kind): $($_.Relative)" }
+            foreach ($kind in 'firstparty', 'thirdparty') {
+              $has = [bool]($map | Where-Object Kind -eq $kind)
+              Write-Host "##vso[task.setvariable variable=has_$kind]$has"
+            }
+          displayName: Find files that need signing
+
+        - task: onebranch.pipeline.signing@1
+          displayName: Sign 1st party files
+          condition: and(succeeded(), eq(variables['has_firstparty'], 'True'))
+          inputs:
+            command: 'sign'
+            signing_profile: external_distribution
+            files_to_sign: '**\*.dll;**\*.exe'
+            search_root: $(signRoot)\firstparty
+
+        - task: onebranch.pipeline.signing@1
+          displayName: Sign 3rd party files
+          condition: and(succeeded(), eq(variables['has_thirdparty'], 'True'))
+          inputs:
+            command: 'sign'
+            signing_profile: 135020002
+            files_to_sign: '**\*.dll;**\*.exe'
+            search_root: $(signRoot)\thirdparty
+
+        - pwsh: |
+            $publish = '$(functionAppOut)'
+            $map = Get-Content -Path (Join-Path '$(signRoot)' 'map.json') -Raw | ConvertFrom-Json
+            foreach ($entry in @($map)) {
+              Copy-Item -Path $entry.Staged -Destination (Join-Path $publish $entry.Relative) -Force
+            }
+
+            $unsigned = foreach ($file in Get-ChildItem -Path $publish -Recurse -Force -Include '*.dll', '*.exe') {
+              $signature = Get-AuthenticodeSignature -FilePath $file.FullName
+              if (-not ($signature.Status -eq 'Valid' -and $signature.SignerCertificate.Subject -like '*Microsoft*')) {
+                "$($file.FullName.Substring($publish.Length).TrimStart('\', '/')) ($($signature.Status))"
+              }
+            }
+            if ($unsigned) { throw "Files are not signed by Microsoft:`n$($unsigned -join "`n")" }
+            Remove-Item -Path '$(signRoot)' -Recurse -Force
+            Write-Host "All binaries in the Function App are Microsoft-signed."
+          displayName: Copy signed files back and validate signatures
 
         - pwsh: |
             $root = '$(serviceGroupRoot)'
@@ -131,7 +201,7 @@ extends:
 
             # Function App package, referenced by Parameters/DeployFunctionCode.Rollout.Parameters.json.
             $build = New-Item -ItemType Directory -Path (Join-Path $root 'Build') -Force
-            Compress-Archive -Path (Join-Path '$(Agent.TempDirectory)' 'functionapp/*') -DestinationPath (Join-Path $build 'functionapp.zip') -Force
+            Compress-Archive -Path (Join-Path '$(functionAppOut)' '*') -DestinationPath (Join-Path $build 'functionapp.zip') -Force
 
             # Shell extension package: the script runs on Linux, so force LF line endings before archiving.
             Get-ChildItem -Path (Join-Path $root 'Shell') -Filter '*.sh' | ForEach-Object {
