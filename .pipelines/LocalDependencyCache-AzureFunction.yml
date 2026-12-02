@@ -168,20 +168,27 @@ extends:
 
         - pwsh: |
             $publish = '$(functionAppOut)'
-            $map = Get-Content -Path (Join-Path '$(signRoot)' 'map.json') -Raw | ConvertFrom-Json
-            foreach ($entry in @($map)) {
+            $map = @(Get-Content -Path (Join-Path '$(signRoot)' 'map.json') -Raw | ConvertFrom-Json)
+            foreach ($entry in $map) {
               Copy-Item -Path $entry.Staged -Destination (Join-Path $publish $entry.Relative) -Force
             }
 
-            $unsigned = foreach ($file in Get-ChildItem -Path $publish -Recurse -Force -Include '*.dll', '*.exe') {
+            # First-party binaries must be Microsoft-signed. Third-party binaries that already carry their
+            # publisher's valid signature (for example Google-signed Grpc) are accepted; Guardian's CodeSign
+            # analysis afterwards is the authoritative policy check.
+            $thirdParty = @($map | Where-Object Kind -eq 'thirdparty' | ForEach-Object Relative)
+            $failures = foreach ($file in Get-ChildItem -Path $publish -Recurse -Force -Include '*.dll', '*.exe') {
+              $relative = $file.FullName.Substring($publish.Length).TrimStart('\', '/')
               $signature = Get-AuthenticodeSignature -FilePath $file.FullName
-              if (-not ($signature.Status -eq 'Valid' -and $signature.SignerCertificate.Subject -like '*Microsoft*')) {
-                "$($file.FullName.Substring($publish.Length).TrimStart('\', '/')) ($($signature.Status))"
-              }
+              $signer = if ($signature.SignerCertificate) { $signature.SignerCertificate.Subject } else { '<none>' }
+              if ($map.Relative -contains $relative) { Write-Host "$relative : $($signature.Status) : $signer" }
+              $ok = if ($thirdParty -contains $relative) { $signature.Status -eq 'Valid' }
+                    else { $signature.Status -eq 'Valid' -and $signer -like '*Microsoft*' }
+              if (-not $ok) { "$relative ($($signature.Status), $signer)" }
             }
-            if ($unsigned) { throw "Files are not signed by Microsoft:`n$($unsigned -join "`n")" }
+            if ($failures) { throw "Files are not correctly signed:`n$($failures -join "`n")" }
             Remove-Item -Path '$(signRoot)' -Recurse -Force
-            Write-Host "All binaries in the Function App are Microsoft-signed."
+            Write-Host "All binaries in the Function App are signed."
           displayName: Copy signed files back and validate signatures
 
         - pwsh: |
