@@ -1,6 +1,5 @@
 using System.Security.Cryptography;
 using System.Text;
-using LocalDependencyCache.Query;
 using Microsoft.Extensions.Logging;
 using NuGet.Versioning;
 
@@ -159,11 +158,16 @@ public sealed class PackageSetBuilder
 
     /// <summary>
     /// Fingerprint of everything stored for the selected packages. Equal fingerprints mean the cache
-    /// content would be identical, so the run can skip publishing.
+    /// content would be identical, so the run can skip publishing. Download counts, the Gallery's
+    /// LastUpdated value, and the raw entry XML (which contains both) are deliberately excluded: the
+    /// Gallery refreshes them for every package on an hourly statistics job, so including them would
+    /// force a republish on every run. The latest-version flags are included, because clients rely on
+    /// them and they change when a newer version is released even if the selection does not.
     /// </summary>
     public static string ComputeContentHash(IEnumerable<PackageEntry> packages)
     {
-        var builder = new StringBuilder();
+        // The schema version makes a layout change republish on the next run.
+        var builder = new StringBuilder().Append("schema:").Append(CacheSchema.Version).Append('\n');
         foreach (var package in packages
             .OrderBy(package => package.Id, StringComparer.OrdinalIgnoreCase)
             .ThenBy(package => package.Version, StringComparer.OrdinalIgnoreCase))
@@ -172,8 +176,9 @@ public sealed class PackageSetBuilder
                 .Append(package.Version).Append('|')
                 .Append(package.NormalizedVersion).Append('|')
                 .Append(package.PublishedUtc?.ToUnixTimeSeconds()).Append('|')
-                .Append(package.UpdatedUtc?.ToUnixTimeSeconds()).Append('|')
                 .Append(package.IsPrerelease ? '1' : '0').Append('|')
+                .Append(package.IsLatestVersion ? '1' : '0').Append('|')
+                .Append(package.IsAbsoluteLatestVersion ? '1' : '0').Append('|')
                 .AppendJoin(',', package.Tags.OrderBy(tag => tag, StringComparer.OrdinalIgnoreCase)).Append('|')
                 .AppendJoin(',', package.Dependencies
                     .Select(dependency => dependency.Id.ToLowerInvariant() + ":" + dependency.RawVersionRange)

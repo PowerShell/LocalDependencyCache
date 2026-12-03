@@ -14,7 +14,7 @@ In scope:
 - Parsing OData `properties` payload
 - SQLite database creation, rebuilt each run
 - Storage for package identity, tags, and dependencies with parsed version constraints
-- Query patterns needed by PSResourceGet, in a `netstandard2.0` library PSResourceGet (net472) can reference
+- Storage for the raw Gallery entry XML and latest-version flags, so PSResourceGet can answer exact lookups with Gallery-identical results
 - Azure Functions hosting, scheduling, configuration, and observability
 - Publishing generated SQLite cache artifact to Azure Blob Storage
 - Consumer download pattern where PSResourceGet fetches SQLite through the Front Door CDN and performs local queries, falling back to the Gallery for packages not in the cache
@@ -77,8 +77,8 @@ Out of scope (initial version):
 - PSResourceGet performs search and dependency queries locally against downloaded SQLite
 
 8. Query layer
-- `netstandard2.0` library consumed by PSResourceGet and the tests
-- Validates command-tag and dependency matching behavior
+- PSResourceGet has its own internal query class over the cache (exact name, version, and latest lookups)
+- `PSResourceGetContractTests` in this repository runs the same SQL so schema changes that would break PSResourceGet fail here
 
 ## 5. Data Flow
 1. Timer trigger starts sync run (hourly) and takes the Blob lease

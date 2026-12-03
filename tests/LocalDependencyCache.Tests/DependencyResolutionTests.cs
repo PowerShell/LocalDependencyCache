@@ -1,5 +1,4 @@
 using LocalDependencyCache.Core;
-using LocalDependencyCache.Query;
 using NuGet.Versioning;
 
 namespace LocalDependencyCache.Tests;
@@ -7,27 +6,19 @@ namespace LocalDependencyCache.Tests;
 public sealed class DependencyResolutionTests : IDisposable
 {
     private readonly string _rootPath = Path.Combine(Path.GetTempPath(), "LocalDependencyCache.Tests", Guid.NewGuid().ToString("N"));
-    private readonly SqlitePackageQueryClient _client;
+    private readonly string _databasePath;
 
     public DependencyResolutionTests()
     {
-        var path = Path.Combine(_rootPath, "cache.sqlite");
-        var cache = new SqlitePackageCache(path);
+        _databasePath = Path.Combine(_rootPath, "cache.sqlite");
+        var cache = new SqlitePackageCache(_databasePath);
         cache.Initialize();
         cache.UpsertPackages(new[]
         {
-            Package("Az.Accounts", "5.5.4"),
             Package("Az.Accounts", "5.5.5"),
-            Package("Az.Accounts", "5.6.0"),
-            Package("Az.Accounts", "6.0.0-preview"),
-            Package("Az.Storage", "1.9.0"),
-            Package("Az.Storage", "1.10.0"),
-            Package("Az.Storage", "1.10.0-beta"),
-            Package("Az.Storage", "2.0.0"),
             Package("Az.Compute", "1.0.0",
                 "Az.Accounts:[5.5.5, ):|Az.Storage:[1.10.0, 1.10.0]:|EntraIDAccessToken:(, ):|Framework.Dep:[1.0, ):net45")
         });
-        _client = new SqlitePackageQueryClient(path);
     }
 
     [Theory]
@@ -64,7 +55,7 @@ public sealed class DependencyResolutionTests : IDisposable
     public void Range_parser_rejects_invalid_ranges(string raw)
     {
         Assert.False(VersionRangeParser.TryParse(raw, out _));
-        Assert.Null(NuGetRangeParser.Parse(raw));
+        Assert.Null(VersionRangeParser.Parse(raw));
     }
 
     [Theory]
@@ -95,72 +86,23 @@ public sealed class DependencyResolutionTests : IDisposable
     }
 
     [Fact]
-    public void Search_results_are_ordered_by_semantic_version()
+    public void Declared_dependencies_are_stored_with_their_ranges()
     {
-        Assert.Equal(new[] { "1.9.0", "1.10.0-beta", "1.10.0", "2.0.0" },
-            _client.FindByPackageId("Az.Storage").Select(match => match.Version));
-    }
-
-    [Fact]
-    public void GetDependencies_returns_declared_dependencies_and_ranges()
-    {
-        var dependencies = _client.GetDependencies("az.compute", "1.0.0");
-
         Assert.Equal(new[]
         {
-            new PackageDependency("Az.Accounts", "[5.5.5, )"),
-            new PackageDependency("Az.Storage", "[1.10.0, 1.10.0]"),
-            new PackageDependency("EntraIDAccessToken", "(, )"),
-            new PackageDependency("Framework.Dep", "[1.0, )")
-        }, dependencies);
-        Assert.Empty(_client.GetDependencies("Az.Accounts", "5.5.5"));
-        Assert.Empty(_client.GetDependencies("Az.Compute", "9.9.9"));
+            "Az.Accounts [5.5.5, )",
+            "Az.Storage [1.10.0, 1.10.0]",
+            "EntraIDAccessToken (, )",
+            "Framework.Dep [1.0, )"
+        }, CacheDatabase.Dependencies(_databasePath, "az.compute", "1.0.0"));
+        Assert.Empty(CacheDatabase.Dependencies(_databasePath, "Az.Accounts", "5.5.5"));
     }
 
     [Fact]
-    public void FindVersionsSatisfying_applies_range_and_prerelease_filter()
+    public void Version_strings_sort_by_semantic_version()
     {
-        Assert.Equal(new[] { "5.5.5", "5.6.0" },
-            _client.FindVersionsSatisfying("Az.Accounts", "[5.5.5, )").Select(match => match.Version));
-        Assert.Equal(new[] { "5.5.5", "5.6.0", "6.0.0-preview" },
-            _client.FindVersionsSatisfying("Az.Accounts", "[5.5.5, )", includePrerelease: true).Select(match => match.Version));
-        Assert.Equal(new[] { "5.5.4", "5.5.5", "5.6.0" },
-            _client.FindVersionsSatisfying("Az.Accounts", "(, )").Select(match => match.Version));
-        Assert.Equal(new[] { "5.5.4", "5.5.5", "5.6.0" },
-            _client.FindVersionsSatisfying("Az.Accounts", null).Select(match => match.Version));
-        Assert.Empty(_client.FindVersionsSatisfying("Az.Accounts", "[7.0, )"));
-        Assert.Empty(_client.FindVersionsSatisfying("Missing.Module", "[1.0, )"));
-    }
-
-    [Fact]
-    public void FindLatestVersionSatisfying_picks_highest_match()
-    {
-        Assert.Equal("5.6.0", _client.FindLatestVersionSatisfying("Az.Accounts", "[5.5.5, )")?.Version);
-        Assert.Equal("6.0.0-preview", _client.FindLatestVersionSatisfying("Az.Accounts", "[5.5.5, )", includePrerelease: true)?.Version);
-        Assert.Equal("1.10.0", _client.FindLatestVersionSatisfying("Az.Storage", "[1.10.0, 1.10.0]")?.Version);
-        Assert.Equal("2.0.0", _client.FindLatestVersionSatisfying("Az.Storage", "1.10")?.Version);
-        Assert.Null(_client.FindLatestVersionSatisfying("Az.Storage", "[3.0, )"));
-    }
-
-    [Fact]
-    public void Dependencies_resolve_end_to_end()
-    {
-        var resolved = _client.GetDependencies("Az.Compute", "1.0.0")
-            .ToDictionary(dependency => dependency.Id,
-                dependency => _client.FindLatestVersionSatisfying(dependency.Id, dependency.VersionRange)?.Version);
-
-        Assert.Equal("5.6.0", resolved["Az.Accounts"]);
-        Assert.Equal("1.10.0", resolved["Az.Storage"]);
-        Assert.Null(resolved["EntraIDAccessToken"]);
-    }
-
-    [Fact]
-    public void Dependency_queries_reject_invalid_arguments()
-    {
-        Assert.Throws<ArgumentException>(() => _client.GetDependencies("", "1.0.0"));
-        Assert.Throws<ArgumentException>(() => _client.GetDependencies("Az.Compute", " "));
-        Assert.Throws<ArgumentException>(() => _client.FindVersionsSatisfying("", "[1.0, )"));
-        Assert.Throws<ArgumentException>(() => _client.FindVersionsSatisfying("Az.Accounts", "not-a-range"));
+        Assert.Equal(new[] { "1.9.0", "1.10.0-beta", "1.10.0", "2.0.0", "not-a-version" },
+            new[] { "2.0.0", "not-a-version", "1.10.0", "1.9.0", "1.10.0-beta" }.Order(VersionStringComparer.Instance));
     }
 
     private static PackageEntry Package(string id, string version, string? dependencies = null)

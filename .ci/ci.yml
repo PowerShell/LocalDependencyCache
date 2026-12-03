@@ -51,8 +51,6 @@ stages:
     - checkout: ComplianceRepo
       clean: true
     - download: current
-      artifact: nupkg
-    - download: current
       artifact: functionapp
     - template: ci-compliance.yml@ComplianceRepo
       parameters:

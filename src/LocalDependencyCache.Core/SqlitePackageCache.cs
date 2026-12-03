@@ -1,5 +1,4 @@
 using Microsoft.Data.Sqlite;
-using LocalDependencyCache.Query;
 
 namespace LocalDependencyCache.Core;
 
@@ -41,6 +40,10 @@ public sealed class SqlitePackageCache
                 normalized_version     TEXT    NULL,
                 published_unix         INTEGER NULL,
                 updated_unix           INTEGER NULL,
+                version_download_count INTEGER NULL,
+                is_latest_version      INTEGER NOT NULL DEFAULT 0 CHECK (is_latest_version IN (0,1)),
+                is_absolute_latest_version INTEGER NOT NULL DEFAULT 0 CHECK (is_absolute_latest_version IN (0,1)),
+                entry_xml              TEXT    NULL,
                 is_prerelease          INTEGER NOT NULL DEFAULT 0 CHECK (is_prerelease IN (0,1)),
                 UNIQUE (package_id_key, version),
                 FOREIGN KEY (package_id_key) REFERENCES package_ids(package_id_key)
@@ -165,9 +168,6 @@ public sealed class SqlitePackageCache
         ExecuteNonQuery(connection, "VACUUM;");
     }
 
-    public IReadOnlyList<PackageIdentity> FindByCommandName(string commandName)
-        => new SqlitePackageQueryClient(_databasePath).FindByCommandName(commandName);
-
     private SqliteConnection OpenConnection()
     {
         var connectionString = new SqliteConnectionStringBuilder
@@ -201,19 +201,29 @@ public sealed class SqlitePackageCache
             command.CommandText = """
                 INSERT INTO packages (
                     package_id_key, version, normalized_version,
-                    published_unix, updated_unix, is_prerelease
+                    published_unix, updated_unix, version_download_count,
+                    is_latest_version, is_absolute_latest_version, entry_xml, is_prerelease
                 ) VALUES (
                     $packageIdKey, $version, $normalizedVersion,
-                    $publishedUnix, $updatedUnix, $isPrerelease
+                    $publishedUnix, $updatedUnix, $versionDownloadCount,
+                    $isLatestVersion, $isAbsoluteLatestVersion, $entryXml, $isPrerelease
                 )
                 ON CONFLICT(package_id_key, version) DO UPDATE SET
                     normalized_version = excluded.normalized_version,
                     published_unix = excluded.published_unix,
                     updated_unix = excluded.updated_unix,
+                    version_download_count = excluded.version_download_count,
+                    is_latest_version = excluded.is_latest_version,
+                    is_absolute_latest_version = excluded.is_absolute_latest_version,
+                    entry_xml = excluded.entry_xml,
                     is_prerelease = excluded.is_prerelease
                 WHERE normalized_version IS NOT excluded.normalized_version
                     OR published_unix IS NOT excluded.published_unix
                     OR updated_unix IS NOT excluded.updated_unix
+                    OR version_download_count IS NOT excluded.version_download_count
+                    OR is_latest_version IS NOT excluded.is_latest_version
+                    OR is_absolute_latest_version IS NOT excluded.is_absolute_latest_version
+                    OR entry_xml IS NOT excluded.entry_xml
                     OR is_prerelease IS NOT excluded.is_prerelease;
                 """;
             command.Parameters.AddWithValue("$packageIdKey", packageIdKey);
@@ -221,6 +231,10 @@ public sealed class SqlitePackageCache
             command.Parameters.AddWithValue("$normalizedVersion", (object?)package.NormalizedVersion ?? DBNull.Value);
             command.Parameters.AddWithValue("$publishedUnix", package.PublishedUtc?.ToUnixTimeSeconds() is long publishedUnix ? publishedUnix : DBNull.Value);
             command.Parameters.AddWithValue("$updatedUnix", package.UpdatedUtc?.ToUnixTimeSeconds() is long updatedUnix ? updatedUnix : DBNull.Value);
+            command.Parameters.AddWithValue("$versionDownloadCount", package.VersionDownloadCount is long downloads ? downloads : DBNull.Value);
+            command.Parameters.AddWithValue("$isLatestVersion", package.IsLatestVersion ? 1 : 0);
+            command.Parameters.AddWithValue("$isAbsoluteLatestVersion", package.IsAbsoluteLatestVersion ? 1 : 0);
+            command.Parameters.AddWithValue("$entryXml", (object?)package.EntryXml ?? DBNull.Value);
             command.Parameters.AddWithValue("$isPrerelease", package.IsPrerelease ? 1 : 0);
             changed = command.ExecuteNonQuery() > 0;
         }

@@ -67,11 +67,12 @@ public sealed class PackageCacheSyncServiceTests
             Assert.True(downloaded);
 
             var cache = new SqlitePackageCache(extractedPath);
-            var matches = cache.FindByCommandName("Get-Sample");
+            Assert.Equal(new[] { "Sample.Module" }, CacheDatabase.PackagesWithTag(extractedPath, "PSCommand_Get-Sample"));
+            Assert.Equal(new[] { "1.2.3" }, CacheDatabase.Versions(extractedPath, "Sample.Module"));
+            Assert.Equal(CacheSchema.Version.ToString(), cache.GetState(PackageCacheSyncService.SchemaVersionStateKey));
 
-            var match = Assert.Single(matches);
-            Assert.Equal("Sample.Module", match.Id);
-            Assert.Equal("1.2.3", match.Version);
+            var manifestJson = await File.ReadAllTextAsync(Path.Combine(rootPath, "latest", "psgallery-cache.manifest.json"));
+            Assert.Contains($"\"schemaVersion\":{CacheSchema.Version}", manifestJson.Replace(" ", string.Empty));
         }
         finally
         {

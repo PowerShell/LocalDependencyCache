@@ -4,47 +4,34 @@
 
 The Azure Function (or local `--run-once` process) generates this SQLite cache
 from PowerShell Gallery metadata for the most-downloaded packages and their
-dependencies. Consumers download and extract the published ZIP, then search
-locally using `LocalDependencyCache.Query`.
+dependencies. PSResourceGet downloads and extracts the published ZIP, then
+answers exact package lookups locally and falls back to the Gallery otherwise.
 
 This document describes the schema implemented by
 `src\LocalDependencyCache.Core\SqlitePackageCache.cs`, not a proposed schema.
 
-## Search capabilities
+## Client queries
 
-The shared query client supports all five search modes:
+PSResourceGet (`DependencyCacheQuery.cs` in PowerShell/PSResourceGet) runs only
+exact-name lookups, because the cache holds a subset of the Gallery and a
+missing search match would not mean the Gallery has none:
 
-- **Name:** `FindByPackageId(name)` returns every cached version of that exact name.
-- **Name + version:** `FindByPackageIdAndVersion(name, version)` matches the stored version string exactly.
-- **Tag:** `FindByTag(tag)` matches an entire tag.
-- **DSC resource:** `FindByDscResourceName(name)` matches `PSDscResource_<name>`.
-- **Command name:** `FindByCommandName(name)` matches `PSCommand_<name>`.
+- **Latest version:** the row for the name with `is_latest_version = 1`, or
+  `is_absolute_latest_version = 1` when prereleases are included.
+- **Exact version:** the row whose `normalized_version` equals the requested
+  version's normalized form (case-insensitive).
+- **Type filter:** modules have no tag containing `PSScript`; scripts do. This
+  mirrors the Gallery's `substringof('PSScript', Tags)` filter.
 
-Names and tags use SQLite `NOCASE` (ASCII case-insensitive comparison). Versions
-use case-sensitive text equality; version ranges and equivalent version spellings
-are not resolved by these search methods. Results contain package name and
-version, ordered by name and then NuGet semantic-version precedence (applied in
-the client after the SQL query). All cached versions, including prereleases,
-are eligible.
+Each returns `version` and `entry_xml`. PSResourceGet wraps `entry_xml` in an
+Atom `<feed>` element and parses it like a Gallery response. Before using a
+cache it checks `sync_state.schema_version`.
 
-Dependency resolution is provided by `GetDependencies(name, version)`,
-`FindVersionsSatisfying(name, range, includePrerelease)`, and
-`FindLatestVersionSatisfying(name, range, includePrerelease)`. See
-[Dependency resolution](#dependency-resolution).
+[PSResourceGetContractTests](tests/LocalDependencyCache.Tests/PSResourceGetContractTests.cs)
+runs these queries verbatim against a generated cache. If a schema change breaks
+them, update PSResourceGet too and bump `CacheSchema.Version`.
 
-The existing `SearchByPackageIdPrefix(prefix, maxResults = 100)` remains available.
-It treats `%`, `_`, and backslash in the prefix literally, not as SQL patterns.
-Exact searches do not support wildcard patterns or multiple-tag AND/OR expressions.
-SQL parameters are used for every search value. Connections are read-only.
-
-```csharp
-var client = new SqlitePackageQueryClient(@".artifacts\psgallery-cache.sqlite");
-var names = client.FindByPackageId("Sample.Module");
-var version = client.FindByPackageIdAndVersion("Sample.Module", "1.2.3");
-var tags = client.FindByTag("Azure");
-var resources = client.FindByDscResourceName("File");
-var commands = client.FindByCommandName("Get-Sample");
-```
+Names and tags use SQLite `NOCASE` (ASCII case-insensitive comparison).
 
 ## Stored metadata
 
@@ -53,10 +40,30 @@ All nonempty Gallery tags are retained, trimmed, and deduplicated
 case-insensitively. A shared tag dictionary avoids repeating tag strings for
 each package version.
 
-Only identity/version data, publication/update timestamps, prerelease status,
-tags, dependency constraints, and sync state are persisted. Descriptions,
-titles, authors, owners, URLs, download counts, hashes, and file lists are not
-stored in SQLite. Some descriptive fields still exist in the ingestion model.
+Only identity/version data, publication/update timestamps, version download
+counts, latest-version flags, prerelease status, tags, dependency constraints,
+the raw Gallery entry XML, and sync state are persisted. Descriptive fields
+(title, authors, description, URLs, release notes, and so on) are not separate
+columns; they are available in `entry_xml`.
+
+`entry_xml` is the package's Atom `<entry>` element exactly as the Gallery's V2
+OData feed returned it, serialized standalone with the feed's namespace
+declarations (default Atom namespace, `d:` and `m:` prefixes). A V2 client such
+as PSResourceGet can wrap one or more entries in a `<feed>` element and parse
+them with its existing Gallery response parser, so cached results match Gallery
+results.
+
+`is_latest_version` and `is_absolute_latest_version` are the Gallery's
+`IsLatestVersion` (latest stable) and `IsAbsoluteLatestVersion` (latest,
+including prerelease) flags at publish time. Clients use them to answer
+"latest version" queries; they are part of the content fingerprint, so a new
+release of a cached package republishes the cache.
+
+`version_download_count`, `updated_unix`, and `entry_xml` (which contains both)
+are excluded from the content fingerprint because the Gallery refreshes them for
+every package on an hourly statistics job (`updated_unix` is that job's
+timestamp, not the package's publish date). They are refreshed only when other
+cached content changes.
 
 ## DDL
 
@@ -76,6 +83,10 @@ CREATE TABLE IF NOT EXISTS packages (
     normalized_version TEXT NULL,
     published_unix INTEGER NULL,
     updated_unix INTEGER NULL,
+    version_download_count INTEGER NULL,
+    is_latest_version INTEGER NOT NULL DEFAULT 0 CHECK (is_latest_version IN (0,1)),
+    is_absolute_latest_version INTEGER NOT NULL DEFAULT 0 CHECK (is_absolute_latest_version IN (0,1)),
+    entry_xml TEXT NULL,
     is_prerelease INTEGER NOT NULL DEFAULT 0 CHECK (is_prerelease IN (0,1)),
     UNIQUE (package_id_key, version),
     FOREIGN KEY (package_id_key) REFERENCES package_ids(package_id_key)
@@ -131,30 +142,17 @@ string, not `NULL`. `dependency_group` is currently always `NULL`.
 
 ## Query paths and indexes
 
-The unique constraint on `package_ids.package_id` provides the name index.
-The unique constraint on `(package_id_key, version)` provides both the
-package-version lookup and the package-to-versions lookup; separate indexes
-on their leading columns are unnecessary.
+The unique constraint on `package_ids.package_id` provides the name index used
+by every client lookup. The unique constraint on `(package_id_key, version)`
+provides the package-to-versions lookup; separate indexes on their leading
+columns are unnecessary.
 
-Tag, command, and DSC searches share this query, with `$tag` set to the
-ordinary tag or the appropriate prefixed tag:
-
-```sql
-SELECT DISTINCT pi.package_id, p.version
-FROM tags t
-JOIN package_tags pt ON pt.tag_key = t.tag_key
-JOIN packages p ON p.package_key = pt.package_key
-JOIN package_ids pi ON pi.package_id_key = p.package_id_key
-WHERE t.tag_value = $tag
-ORDER BY pi.package_id, p.version;
-```
-
-The unique tag index finds the tag, and `idx_package_tags_tag_key` finds its
-package versions without scanning the entire mapping table. The mapping's
-primary key supports the reverse direction during package updates.
+`idx_package_tags_tag_key` supports finding packages by tag (used by the type
+filter's `PSScript` check and by ad hoc inspection). The mapping's primary key
+supports the reverse direction during package updates.
 
 The legacy `is_command_tag`, `command_name`, and command-name index are retained
-for schema compatibility; shared searches now use `tag_value` instead.
+for schema compatibility.
 
 ## Contents, sync state, and rebuilds
 
@@ -171,6 +169,7 @@ in one transaction.
 | `content_hash` | SHA-256 fingerprint of the cached packages, tags, and dependencies; a run whose fingerprint matches the published cache does not publish |
 | `generated_utc` | When the database was built (ISO 8601 UTC) |
 | `top_package_count` | How many cached versions came from the top-downloads list |
+| `schema_version` | Version of this layout (`CacheSchema.Version`); clients should ignore a cache whose version they do not support |
 
 Dates in package rows are Unix seconds.
 
@@ -183,21 +182,19 @@ existing migration code.
 
 Names and tags are deduplicated; joins use integer keys; dense mapping,
 dependency, and state tables use `WITHOUT ROWID`. Redundant name indexes are
-removed, but the reverse tag index intentionally adds space to accelerate
-all three tag-based search modes.
+removed, but the reverse tag index intentionally adds space.
 
 `normalized_version`, command helper columns, and raw plus parsed dependency
 ranges remain for compatibility and downstream use. This is a compact schema,
-not a claim of minimum possible size. Retaining all tags increases storage
-relative to the earlier filtered cache, but is necessary for generic tag search.
+not a claim of minimum possible size.
 
 When the content fingerprint changes, the producer runs `PRAGMA optimize`
 and `VACUUM`, zips the database, and publishes the ZIP to an immutable,
 content-addressed versioned location and a latest alias. For 100 top packages
-and their dependencies (about 120 versions) the database is about 2.3 MB and the
-ZIP about 0.5 MB. A separate JSON manifest,
-written last, contains `artifactUrl`, `version`, `sha256`, `etag`, and
-`lastModifiedUtc`. The SHA-256 is for the ZIP, not the extracted SQLite file.
+and their dependencies (about 120 versions) the database is about 3.8 MB and the
+ZIP about 0.7 MB, most of it the entry XML. A separate JSON manifest,
+written last, contains `artifactUrl`, `version`, `sha256`, `etag`,
+`lastModifiedUtc`, and `schemaVersion`. The SHA-256 is for the ZIP, not the extracted SQLite file.
 
 ## Dependency resolution
 
@@ -206,11 +203,9 @@ Gallery dependency strings have the form `Id:Range:TargetFramework`, joined by
 stores each dependency's `Range` segment in `version_range_raw`; the target
 framework segment is ignored.
 
-`GetDependencies` reads `dependencies` for one exact package version.
-`FindVersionsSatisfying` loads the candidate versions for the dependency name,
-then filters them in .NET with `NuGet.Versioning` `VersionRange.Satisfies`.
-The stored `min_version`/`max_version` columns are not used for matching,
-because SQL text comparison does not follow semantic-version precedence.
-Empty, `*`, and `(, )` ranges are unbounded. Prerelease versions are excluded
-unless requested, and stored versions that are not valid NuGet versions never
-satisfy a range.
+The producer uses these ranges to choose which dependency versions to cache
+(`PackageSetBuilder`), applying `NuGet.Versioning` `VersionRange.Satisfies`;
+empty, `*`, and `(, )` ranges are unbounded. Clients resolve dependencies from
+the entry XML instead, so the `dependencies` table is not part of the client
+contract. The stored `min_version`/`max_version` columns are not used for
+matching, because SQL text comparison does not follow semantic-version precedence.

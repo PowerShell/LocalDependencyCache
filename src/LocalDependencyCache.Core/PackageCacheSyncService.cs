@@ -14,6 +14,7 @@ public sealed class PackageCacheSyncService
     public const string ContentHashStateKey = "content_hash";
     public const string GeneratedUtcStateKey = "generated_utc";
     public const string TopPackageCountStateKey = "top_package_count";
+    public const string SchemaVersionStateKey = "schema_version";
 
     private readonly IGalleryClient _galleryClient;
     private readonly ICacheArtifactStore _artifactStore;
@@ -85,7 +86,8 @@ public sealed class PackageCacheSyncService
         {
             [ContentHashStateKey] = contentHash,
             [GeneratedUtcStateKey] = generatedUtc.UtcDateTime.ToString("O", CultureInfo.InvariantCulture),
-            [TopPackageCountStateKey] = packageSet.TopPackageCount.ToString(CultureInfo.InvariantCulture)
+            [TopPackageCountStateKey] = packageSet.TopPackageCount.ToString(CultureInfo.InvariantCulture),
+            [SchemaVersionStateKey] = CacheSchema.Version.ToString(CultureInfo.InvariantCulture)
         });
         cache.Compact();
 

@@ -71,7 +71,11 @@ public sealed record PackageEntry(
     bool IsPrerelease,
     IReadOnlyList<string> Tags,
     string? RawDependencies,
-    IReadOnlyList<DependencyEntry> Dependencies)
+    IReadOnlyList<DependencyEntry> Dependencies,
+    long? VersionDownloadCount = null,
+    bool IsLatestVersion = false,
+    bool IsAbsoluteLatestVersion = false,
+    string? EntryXml = null)
 {
     public static PackageEntry Create(
         string id,
@@ -85,7 +89,11 @@ public sealed record PackageEntry(
         DateTimeOffset? updatedUtc,
         bool isPrerelease,
         IEnumerable<string>? tags,
-        string? rawDependencies)
+        string? rawDependencies,
+        long? versionDownloadCount = null,
+        bool isLatestVersion = false,
+        bool isAbsoluteLatestVersion = false,
+        string? entryXml = null)
     {
         var distinctTags = (tags ?? Array.Empty<string>())
             .Where(tag => !string.IsNullOrWhiteSpace(tag))
@@ -106,7 +114,11 @@ public sealed record PackageEntry(
             isPrerelease,
             distinctTags,
             rawDependencies,
-            DependencyEntry.ParseMany(rawDependencies).ToArray());
+            DependencyEntry.ParseMany(rawDependencies).ToArray(),
+            versionDownloadCount,
+            isLatestVersion,
+            isAbsoluteLatestVersion,
+            entryXml);
     }
 }
 
@@ -149,7 +161,7 @@ public sealed record DependencyEntry(
 
     public static DependencyEntry From(string id, string? rawVersionRange)
     {
-        var range = NuGetRangeParser.Parse(rawVersionRange);
+        var range = VersionRangeParser.Parse(rawVersionRange);
         var minVersion = range?.MinVersion?.ToNormalizedString();
         var maxVersion = range?.MaxVersion?.ToNormalizedString();
         var isAny = range is null || range == VersionRange.All;
@@ -173,12 +185,22 @@ public sealed record DependencyEntry(
     }
 }
 
+public static class CacheSchema
+{
+    /// <summary>
+    /// Version of the SQLite layout. Bump on any change clients depend on; clients ignore caches with a
+    /// version they do not support, and the content hash includes it so a bump forces a republish.
+    /// </summary>
+    public const int Version = 2;
+}
+
 public sealed record CacheManifest(
     string ArtifactUrl,
     string Version,
     string Sha256,
     string? ETag,
-    DateTimeOffset LastModifiedUtc);
+    DateTimeOffset LastModifiedUtc,
+    int SchemaVersion = CacheSchema.Version);
 
 /// <param name="PackageCount">Package versions in the cache: the top packages plus resolved dependencies.</param>
 /// <param name="TopPackageCount">Top packages returned by the Gallery.</param>

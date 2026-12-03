@@ -1,5 +1,4 @@
 using LocalDependencyCache.Core;
-using LocalDependencyCache.Query;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using static LocalDependencyCache.Tests.FakeGalleryClient;
@@ -24,11 +23,11 @@ public sealed class TopPackageSyncTests : IDisposable
         Assert.Equal(1, result.TopPackageCount);
 
         var published = await DownloadPublishedAsync();
-        var client = new SqlitePackageQueryClient(published.DatabasePath);
-        Assert.Equal("2.0.0", Assert.Single(client.FindByPackageId("App")).Version);
-        Assert.Equal("App", Assert.Single(client.FindByCommandName("Get-App")).Id);
-        var dependency = Assert.Single(client.GetDependencies("App", "2.0.0"));
-        Assert.Equal("1.4.0", client.FindLatestVersionSatisfying(dependency.Id, dependency.VersionRange)?.Version);
+        var path = published.DatabasePath;
+        Assert.Equal(new[] { "2.0.0" }, CacheDatabase.Versions(path, "App"));
+        Assert.Equal(new[] { "App" }, CacheDatabase.PackagesWithTag(path, "PSCommand_Get-App"));
+        Assert.Equal(new[] { "Lib [1.0, 2.0)" }, CacheDatabase.Dependencies(path, "App", "2.0.0"));
+        Assert.Equal(new[] { "1.4.0" }, CacheDatabase.Versions(path, "Lib"));
         Assert.Equal(result.ContentHash, published.GetState(PackageCacheSyncService.ContentHashStateKey));
         Assert.Equal("1", published.GetState(PackageCacheSyncService.TopPackageCountStateKey));
         Assert.NotNull(published.GetState(PackageCacheSyncService.GeneratedUtcStateKey));
@@ -40,10 +39,10 @@ public sealed class TopPackageSyncTests : IDisposable
         await RunAsync(new FakeGalleryClient().WithTop(Package("A", "1.0.0")).WithTop(Package("B", "1.0.0")));
         await RunAsync(new FakeGalleryClient().WithTop(Package("A", "1.1.0"), Package("A", "1.0.0")).WithTop(Package("C", "1.0.0")));
 
-        var client = new SqlitePackageQueryClient((await DownloadPublishedAsync()).DatabasePath);
-        Assert.Equal("1.1.0", Assert.Single(client.FindByPackageId("A")).Version);
-        Assert.Empty(client.FindByPackageId("B"));
-        Assert.Single(client.FindByPackageId("C"));
+        var path = (await DownloadPublishedAsync()).DatabasePath;
+        Assert.Equal(new[] { "1.1.0" }, CacheDatabase.Versions(path, "A"));
+        Assert.Empty(CacheDatabase.Versions(path, "B"));
+        Assert.Single(CacheDatabase.Versions(path, "C"));
     }
 
     [Fact]
