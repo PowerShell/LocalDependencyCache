@@ -134,6 +134,11 @@ public sealed class PackageSetBuilderTests
         Assert.NotEqual(hash, PackageSetBuilder.ComputeContentHash(new[] { Package("A", "1.0.0", "B:[1.0, )", "x"), b }));
         Assert.NotEqual(hash, PackageSetBuilder.ComputeContentHash(new[] { Package("A", "1.0.0", "B:[2.0, )", "x", "y"), b }));
         Assert.NotEqual(hash, PackageSetBuilder.ComputeContentHash(new[] { a, Package("B", "1.0.1") }));
+        Assert.Equal(hash, PackageSetBuilder.ComputeContentHash(new[] { a with { VersionDownloadCount = 12345 }, b }));
+        Assert.Equal(hash, PackageSetBuilder.ComputeContentHash(new[] { a with { UpdatedUtc = DateTimeOffset.UnixEpoch }, b }));
+        Assert.Equal(hash, PackageSetBuilder.ComputeContentHash(new[] { a with { EntryXml = "<entry />" }, b }));
+        Assert.NotEqual(hash, PackageSetBuilder.ComputeContentHash(new[] { a with { IsLatestVersion = !a.IsLatestVersion }, b }));
+        Assert.NotEqual(hash, PackageSetBuilder.ComputeContentHash(new[] { a with { IsAbsoluteLatestVersion = !a.IsAbsoluteLatestVersion }, b }));
     }
 
     private static Task<PackageSet> Build(FakeGalleryClient gallery, int top = 100)

@@ -7,10 +7,10 @@ The intended flow is:
 1. The Azure Function asks the PowerShell Gallery OData `Search()` endpoint for the most-downloaded packages (100 by default) and takes the latest stable version of each.
 2. It resolves those packages' dependencies, transitively, to the versions that satisfy their ranges.
 3. It writes package identity, tags (including `PSCommand_` and `PSDscResource_`), and dependency ranges into a fresh SQLite database.
-4. If the content changed, it compacts the database, packages it into a ZIP artifact (about 0.5 MB for 100 packages), and publishes that ZIP plus a JSON manifest to either:
+4. If the content changed, it compacts the database, packages it into a ZIP artifact (about 0.7 MB for 100 packages), and publishes that ZIP plus a JSON manifest to either:
    - Azure Blob Storage, or
    - a local filesystem folder for development and test.
-5. PSResourceGet downloads the published ZIP through Azure Front Door, extracts the SQLite file locally, and performs queries locally. Packages that are not in the cache are looked up in the Gallery as before.
+5. PSResourceGet downloads the published ZIP through Azure Front Door, extracts the SQLite file locally, and performs queries locally. Packages that are not in the cache are looked up in the Gallery as before. PSResourceGet has its own query code; [PSResourceGetContractTests](tests/LocalDependencyCache.Tests/PSResourceGetContractTests.cs) runs the same SQL against a generated cache so schema changes that would break it fail here.
 
 ## Solution layout
 
@@ -19,10 +19,6 @@ The intended flow is:
   - PowerShell Gallery feed parsing
   - SQLite schema creation and data upsert logic
   - Artifact publishing abstractions and implementations
-- `src/LocalDependencyCache.Query`
-  - Shared query library for cache consumers (including PSResourceGet scenarios)
-  - Targets `netstandard2.0`, so .NET Framework 4.7.2+ (PSResourceGet) and .NET 8 can both reference it; consumers can use any C# version
-  - Read-only SQLite query APIs for name, name + version, tag, DSC resource, command, and package-prefix search
 - `src/LocalDependencyCache.FunctionApp`
   - Azure Functions isolated worker host
   - Timer-triggered sync entry point
@@ -38,12 +34,9 @@ The intended flow is:
 - `.ci`
   - `ci.yml`: Azure DevOps CI pipeline (PRs and `main`: build, compliance, tests on three OSes)
   - `build.yml`, `test.yml`: job templates used by the CI pipeline
-- `.pipelines/LocalDependencyCache.yml`
-  - OneBranch official pipeline: builds, signs, and packs `LocalDependencyCache.Query`, then optionally
-    publishes it to an Azure Artifacts feed and (after manual validation) NuGet.org. Uses
-    `.config/tsaoptions.json` for CodeQL/TSA bug filing.
 - `.pipelines/LocalDependencyCache-AzureFunction.yml`
-  - OneBranch official pipeline: builds the Function App and Ev2 specs, then deploys to production with Ev2
+  - OneBranch official pipeline: builds the Function App and Ev2 specs, then deploys to production with Ev2.
+    Uses `.config/tsaoptions.json` for CodeQL/TSA bug filing.
 
 ## Implementation overview
 
@@ -85,9 +78,11 @@ Per run, it:
 
    Gallery requests retry transient failures (network errors, timeouts, 408, 429, 5xx) with exponential backoff.
 4. Computes a SHA-256 fingerprint of the selected content. If it matches the published cache, the run
-   ends without publishing.
+   ends without publishing. Version download counts and `LastUpdated` are stored but excluded from the
+   fingerprint, because the Gallery refreshes both for every package each hour; they are updated only
+   when other content changes.
 5. Otherwise writes a fresh SQLite database (packages, tags, dependencies, plus `content_hash`,
-   `generated_utc`, and `top_package_count` in `sync_state`), so packages that left the top list are dropped.
+   `generated_utc`, `top_package_count`, and `schema_version` in `sync_state`), so packages that left the top list are dropped.
 6. Compacts the database with `PRAGMA optimize` and `VACUUM`, packages it into a ZIP artifact,
    and computes a SHA-256 hash for that ZIP.
 7. Publishes, in this order:
@@ -112,53 +107,16 @@ Main tables:
 
 Supported lookup patterns include:
 
-- package identity search by `Id` and `Version`
-- command search via tags prefixed with `PSCommand_`
-- dependency lookup and NuGet version-range resolution
+- package identity search by `Id` and normalized version
+- latest version, using the Gallery's `IsLatestVersion` and `IsAbsoluteLatestVersion` flags
+- module or script type, using the `PSScript` tag
+- the raw Gallery entry XML for each cached version, so clients get the same metadata as from the Gallery
 
-### Shared query library
-
-Use [src/LocalDependencyCache.Query](src/LocalDependencyCache.Query) from cache consumers to query an existing SQLite cache file without depending on the sync pipeline.
-
-Example:
-
-```csharp
-using LocalDependencyCache.Query;
-
-var client = new SqlitePackageQueryClient(@".artifacts\psgallery-cache.sqlite");
-var nameMatches = client.FindByPackageId("Sample.Module");
-var versionMatches = client.FindByPackageIdAndVersion("Sample.Module", "1.2.3");
-var tagMatches = client.FindByTag("Azure");
-var dscMatches = client.FindByDscResourceName("File");
-var commandMatches = client.FindByCommandName("Get-Module");
-var idPrefixMatches = client.SearchByPackageIdPrefix("Az.", maxResults: 50);
-
-// Dependency resolution
-var dependencies = client.GetDependencies("Az.Compute", "1.0.0");
-foreach (var dependency in dependencies)
-{
-    var best = client.FindLatestVersionSatisfying(dependency.Id, dependency.VersionRange);
-}
-var candidates = client.FindVersionsSatisfying("Az.Accounts", "[5.5.5, )", includePrerelease: true);
-```
-
-Exact names and tags are ASCII case-insensitive; versions match the stored
-string exactly. Searches return all matching cached versions, including
-prereleases, sorted by name and then by semantic version (so `1.9.0` precedes
-`1.10.0-beta`, which precedes `1.10.0`). `SearchByPackageIdPrefix` applies its
-limit before that sort, in name and version-text order.
-
-`GetDependencies` returns the raw NuGet range declared for each dependency;
-an empty range means any version. `FindVersionsSatisfying` and
-`FindLatestVersionSatisfying` apply NuGet range semantics (via
-`NuGet.Versioning`) and exclude prereleases unless `includePrerelease` is set.
-Gallery forms such as `(, )` are treated as unbounded. Resolution is one level
-deep; callers recurse to build a full dependency graph.
-Command and DSC-resource searches match `PSCommand_` and `PSDscResource_` tags.
+See [SQLITE_SCHEMA.md](SQLITE_SCHEMA.md) for the full layout and the queries PSResourceGet runs.
 
 The cache holds only the most popular packages, so a name or version lookup that finds nothing should
-fall back to the Gallery. Tag, command, and DSC-resource results cover cached packages only; a missing
-match does not mean no Gallery package provides it.
+fall back to the Gallery. Tag, command, and DSC-resource searches cannot be answered from the cache, because a
+missing match does not mean no Gallery package provides it.
 
 ### Artifact publishing
 
@@ -388,13 +346,14 @@ If you prefer a GUI, open `.artifacts\psgallery-cache.sqlite` with DB Browser fo
 
 Suggested first checks:
 
-1. Verify `sync_state` contains `content_hash`, `generated_utc`, and `top_package_count`.
+1. Verify `sync_state` contains `content_hash`, `generated_utc`, `top_package_count`, and `schema_version`.
 2. Check row counts in `packages`, `tags`, and `dependencies`.
 3. Run the command-tag lookup query above to confirm `PSCommand_*` tags were parsed correctly.
 
 ### Notes
 
 - `published_unix` and `updated_unix` are stored as Unix seconds; use `datetime(column, 'unixepoch')` to render UTC values in SQLite.
+- `version_download_count` is a snapshot from the last publish; it is not part of the content fingerprint, so it can be days old. The same applies to `updated_unix`.
 - Final dependency compatibility checks should be done in application code using semantic version rules; SQL queries are best used for inspection and candidate filtering.
 
 ## Local debugging
@@ -594,21 +553,20 @@ in `.pipelines/` do.
 | Pipeline | Purpose |
 |---|---|
 | [.ci/ci.yml](.ci/ci.yml) | CI on every PR to `main` and batched pushes to `main` |
-| [.pipelines/LocalDependencyCache.yml](.pipelines/LocalDependencyCache.yml) | Signed build and release of the `LocalDependencyCache.Query` NuGet package (manual) |
 | [.pipelines/LocalDependencyCache-AzureFunction.yml](.pipelines/LocalDependencyCache-AzureFunction.yml) | Build and Ev2 deployment of the Azure Function (manual) |
 
 The CI pipeline is built from two job templates in [.ci](.ci):
 
 | Template | Job |
 |---|---|
-| [build.yml](.ci/build.yml) | Publishes and zips the Function App, packs `LocalDependencyCache.Query`, validates and lints the Bicep, checks the Ev2 ARM template is current, and publishes the `functionapp`, `infra`, and `nupkg` artifacts |
+| [build.yml](.ci/build.yml) | Publishes and zips the Function App, validates and lints the Bicep, checks the Ev2 ARM template is current, and publishes the `functionapp` and `infra` artifacts |
 | [test.yml](.ci/test.yml) | Restores, builds, and tests in Release with Azurite running; publishes test results; fails if any test was skipped (so the Blob tests cannot silently skip); optionally runs `--run-once` against the live Gallery and verifies the manifest, the artifact's SHA-256, and the SQLite file inside it |
 
 **CI pipeline stages:**
 
 - **Build:** `build.yml`.
 - **Compliance:** the shared `ci-compliance.yml` template from `PowerShell/compliance`, over the
-  `nupkg` and `functionapp` artifacts.
+  `functionapp` artifact.
 - **Test:** `test.yml` on Windows, Ubuntu (with the live Gallery smoke test, since Azure runs Linux),
   and macOS.
 

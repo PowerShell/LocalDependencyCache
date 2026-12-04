@@ -3,7 +3,6 @@
 # Artifacts:
 #   functionapp - zipped Function App (production deploys use .pipelines/LocalDependencyCache-AzureFunction.yml)
 #   infra       - Bicep templates
-#   nupkg       - LocalDependencyCache.Query NuGet package (+ symbols); signed releases use .pipelines/LocalDependencyCache.yml
 #
 # Usage, from a stage's jobs list:
 #   - template: .ci/build.yml
@@ -56,13 +55,6 @@ jobs:
       archiveFile: $(Build.ArtifactStagingDirectory)/functionapp/functionapp.zip
 
   - pwsh: |
-      $output = Join-Path $env:BUILD_ARTIFACTSTAGINGDIRECTORY 'nupkg'
-      dotnet pack src/LocalDependencyCache.Query/LocalDependencyCache.Query.csproj --configuration ${{ parameters.buildConfiguration }} --output $output
-      if ($LASTEXITCODE) { throw "dotnet pack failed with exit code $LASTEXITCODE." }
-      Get-ChildItem -Path $output | ForEach-Object { Write-Host "$($_.Name) ($($_.Length) bytes)" }
-    displayName: Pack LocalDependencyCache.Query
-
-  - pwsh: |
       az bicep install
       if ($LASTEXITCODE) { throw "az bicep install failed with exit code $LASTEXITCODE." }
       az bicep build --file infra/main.bicep --stdout | Out-Null
@@ -92,7 +84,3 @@ jobs:
   - publish: infra
     displayName: Publish artifact - infra
     artifact: infra
-
-  - publish: $(Build.ArtifactStagingDirectory)/nupkg
-    displayName: Publish artifact - nupkg
-    artifact: nupkg

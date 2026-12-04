@@ -9,7 +9,6 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\LocalDependencyCache.Core\LocalDependencyCache.Core.csproj" />
-    <ProjectReference Include="..\..\src\LocalDependencyCache.Query\LocalDependencyCache.Query.csproj" />
     <ProjectReference Include="..\..\src\LocalDependencyCache.FunctionApp\LocalDependencyCache.FunctionApp.csproj" />
   </ItemGroup>
 

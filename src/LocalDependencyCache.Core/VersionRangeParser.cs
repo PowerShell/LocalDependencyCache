@@ -1,7 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using NuGet.Versioning;
 
-namespace LocalDependencyCache.Query;
+namespace LocalDependencyCache.Core;
 
 public static class VersionRangeParser
 {
@@ -20,6 +20,12 @@ public static class VersionRangeParser
 
         return VersionRange.TryParse(cleaned, out range);
     }
+
+    /// <summary>
+    /// Returns the parsed range, or null when the text is not a valid range.
+    /// </summary>
+    public static VersionRange? Parse(string? rawVersionRange)
+        => TryParse(rawVersionRange, out var range) ? range : null;
 
     private static bool IsUnbounded(string range)
         => range.Replace(" ", string.Empty) is "(,)" or "[,]" or "[,)" or "(,]";

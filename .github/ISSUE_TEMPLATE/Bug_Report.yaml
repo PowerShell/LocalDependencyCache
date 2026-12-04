@@ -6,10 +6,10 @@ body:
   attributes:
     value: >
       This repository is **ONLY** for the PowerShell Gallery dependency cache: the cache sync service
-      (Azure Function), the published SQLite cache and manifest, and the `LocalDependencyCache.Query` library.
+      (Azure Function) and the published SQLite cache and manifest.
 
-      For issues with the `Find-PSResource`, `Install-PSResource`, or other PSResourceGet cmdlets, please use the
-      [PSResourceGet repo](https://github.com/PowerShell/PSResourceGet).
+      For issues with the `Find-PSResource`, `Install-PSResource`, or other PSResourceGet cmdlets, including how
+      they read the cache, please use the [PSResourceGet repo](https://github.com/PowerShell/PSResourceGet).
 
       For problems with packages on the PowerShell Gallery itself, please use the
       [PowerShell Gallery repo](https://github.com/PowerShell/PowerShellGallery).
@@ -19,7 +19,7 @@ body:
     options:
     - label: Write a descriptive title.
       required: true
-    - label: Make sure you are able to repro it with the latest published cache and the latest version of `LocalDependencyCache.Query`.
+    - label: Make sure you are able to repro it with the latest published cache.
       required: true
     - label: Search the existing issues.
       required: true
@@ -28,7 +28,6 @@ body:
     label: Area
     description: Which part of the cache is affected?
     options:
-    - Query library (LocalDependencyCache.Query)
     - Cache contents (missing, stale, or wrong packages, tags, or dependencies)
     - Cache download (manifest, artifact, or CDN)
     - Cache sync service (Azure Function)
@@ -52,10 +51,8 @@ body:
     label: Expected behavior
     render: console
     placeholder: |
-      PS> $client.FindByCommandName('Get-AzContext')
-      Id          Version
-      --          -------
-      Az.Accounts 5.5.5
+      PS> sqlite3 psgallery-cache.sqlite "SELECT p.version FROM packages p JOIN package_ids pi USING (package_id_key) WHERE pi.package_id = 'Az.Accounts' AND p.is_latest_version = 1"
+      5.5.5
   validations:
     required: true
 - type: textarea
@@ -63,8 +60,8 @@ body:
     label: Actual behavior
     render: console
     placeholder: |
-      PS> $client.FindByCommandName('Get-AzContext')
-      (no results)
+      PS> sqlite3 psgallery-cache.sqlite "SELECT p.version FROM packages p JOIN package_ids pi USING (package_id_key) WHERE pi.package_id = 'Az.Accounts' AND p.is_latest_version = 1"
+      (no rows)
   validations:
     required: true
 - type: textarea
@@ -77,8 +74,8 @@ body:
   attributes:
     label: Environment data
     description: >
-      Paste the `version` and `lastModifiedUtc` from the cache manifest you used, the `LocalDependencyCache.Query`
-      version, and the output of the command below.
+      Paste the `version`, `lastModifiedUtc`, and `schemaVersion` from the cache manifest you used, and the
+      output of the command below.
     render: powershell
     placeholder: |
       PS> Get-Module Microsoft.PowerShell.PSResourceGet; $PSVersionTable | Format-Table; [System.Runtime.InteropServices.RuntimeInformation]::FrameworkDescription

@@ -1,6 +1,6 @@
 using NuGet.Versioning;
 
-namespace LocalDependencyCache.Query;
+namespace LocalDependencyCache.Core;
 
 /// <summary>
 /// Orders version strings by NuGet semantic-version precedence. Strings that are not valid
