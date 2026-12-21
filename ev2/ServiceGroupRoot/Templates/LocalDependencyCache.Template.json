@@ -5,7 +5,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.48.1.52935",
-      "templateHash": "9018453527425974580"
+      "templateHash": "4566964457742140983"
     }
   },
   "parameters": {
@@ -49,7 +49,7 @@
     "storageSuffix": "[environment().suffixes.storage]",
     "cacheContainerName": "cache",
     "deploymentContainerName": "app-package",
-    "functionAppName": "[format('{0}-func-{1}', parameters('namePrefix'), variables('token'))]",
+    "functionAppName": "[format('func-{0}', parameters('namePrefix'))]",
     "roles": {
       "storageBlobDataOwner": "b7e6dc6d-f1e8-4753-8033-0f276bb0955b",
       "storageBlobDataContributor": "ba92f5b4-2d11-453d-a403-e96b0029c9fe",
@@ -58,7 +58,7 @@
       "monitoringMetricsPublisher": "3913510d-42f4-4e42-8a64-420c390055eb",
       "websiteContributor": "de139f84-1756-47ae-9be6-808fbbe84772"
     },
-    "cacheBlobHost": "[format('{0}.blob.{1}', take(format('{0}cache{1}', parameters('namePrefix'), variables('token')), 24), variables('storageSuffix'))]",
+    "cacheBlobHost": "[format('{0}.blob.{1}', take(format('st{0}ca{1}', parameters('namePrefix'), variables('token')), 24), variables('storageSuffix'))]",
     "functionStorageRoles": [
       "[variables('roles').storageBlobDataOwner]",
       "[variables('roles').storageQueueDataContributor]",
@@ -69,36 +69,36 @@
     {
       "type": "Microsoft.Storage/storageAccounts/blobServices/containers",
       "apiVersion": "2023-05-01",
-      "name": "[format('{0}/{1}/{2}', take(format('{0}fn{1}', parameters('namePrefix'), variables('token')), 24), 'default', variables('deploymentContainerName'))]",
+      "name": "[format('{0}/{1}/{2}', take(format('st{0}fn{1}', parameters('namePrefix'), variables('token')), 24), 'default', variables('deploymentContainerName'))]",
       "dependsOn": [
-        "[resourceId('Microsoft.Storage/storageAccounts/blobServices', take(format('{0}fn{1}', parameters('namePrefix'), variables('token')), 24), 'default')]"
+        "[resourceId('Microsoft.Storage/storageAccounts/blobServices', take(format('st{0}fn{1}', parameters('namePrefix'), variables('token')), 24), 'default')]"
       ]
     },
     {
       "type": "Microsoft.Storage/storageAccounts/blobServices",
       "apiVersion": "2023-05-01",
-      "name": "[format('{0}/{1}', take(format('{0}fn{1}', parameters('namePrefix'), variables('token')), 24), 'default')]",
+      "name": "[format('{0}/{1}', take(format('st{0}fn{1}', parameters('namePrefix'), variables('token')), 24), 'default')]",
       "dependsOn": [
-        "[resourceId('Microsoft.Storage/storageAccounts', take(format('{0}fn{1}', parameters('namePrefix'), variables('token')), 24))]"
+        "[resourceId('Microsoft.Storage/storageAccounts', take(format('st{0}fn{1}', parameters('namePrefix'), variables('token')), 24))]"
       ]
     },
     {
       "type": "Microsoft.Storage/storageAccounts/blobServices/containers",
       "apiVersion": "2023-05-01",
-      "name": "[format('{0}/{1}/{2}', take(format('{0}cache{1}', parameters('namePrefix'), variables('token')), 24), 'default', variables('cacheContainerName'))]",
+      "name": "[format('{0}/{1}/{2}', take(format('st{0}ca{1}', parameters('namePrefix'), variables('token')), 24), 'default', variables('cacheContainerName'))]",
       "properties": {
         "publicAccess": "Blob"
       },
       "dependsOn": [
-        "[resourceId('Microsoft.Storage/storageAccounts/blobServices', take(format('{0}cache{1}', parameters('namePrefix'), variables('token')), 24), 'default')]"
+        "[resourceId('Microsoft.Storage/storageAccounts/blobServices', take(format('st{0}ca{1}', parameters('namePrefix'), variables('token')), 24), 'default')]"
       ]
     },
     {
       "type": "Microsoft.Storage/storageAccounts/blobServices",
       "apiVersion": "2023-05-01",
-      "name": "[format('{0}/{1}', take(format('{0}cache{1}', parameters('namePrefix'), variables('token')), 24), 'default')]",
+      "name": "[format('{0}/{1}', take(format('st{0}ca{1}', parameters('namePrefix'), variables('token')), 24), 'default')]",
       "dependsOn": [
-        "[resourceId('Microsoft.Storage/storageAccounts', take(format('{0}cache{1}', parameters('namePrefix'), variables('token')), 24))]"
+        "[resourceId('Microsoft.Storage/storageAccounts', take(format('st{0}ca{1}', parameters('namePrefix'), variables('token')), 24))]"
       ]
     },
     {
@@ -107,10 +107,10 @@
       "name": "[format('{0}/{1}', variables('functionAppName'), 'appsettings')]",
       "properties": {
         "AzureWebJobsStorage__credential": "managedidentity",
-        "AzureWebJobsStorage__blobServiceUri": "[format('https://{0}.blob.{1}', take(format('{0}fn{1}', parameters('namePrefix'), variables('token')), 24), variables('storageSuffix'))]",
-        "AzureWebJobsStorage__queueServiceUri": "[format('https://{0}.queue.{1}', take(format('{0}fn{1}', parameters('namePrefix'), variables('token')), 24), variables('storageSuffix'))]",
-        "AzureWebJobsStorage__tableServiceUri": "[format('https://{0}.table.{1}', take(format('{0}fn{1}', parameters('namePrefix'), variables('token')), 24), variables('storageSuffix'))]",
-        "APPLICATIONINSIGHTS_CONNECTION_STRING": "[reference(resourceId('Microsoft.Insights/components', format('{0}-appi-{1}', parameters('namePrefix'), variables('token'))), '2020-02-02').ConnectionString]",
+        "AzureWebJobsStorage__blobServiceUri": "[format('https://{0}.blob.{1}', take(format('st{0}fn{1}', parameters('namePrefix'), variables('token')), 24), variables('storageSuffix'))]",
+        "AzureWebJobsStorage__queueServiceUri": "[format('https://{0}.queue.{1}', take(format('st{0}fn{1}', parameters('namePrefix'), variables('token')), 24), variables('storageSuffix'))]",
+        "AzureWebJobsStorage__tableServiceUri": "[format('https://{0}.table.{1}', take(format('st{0}fn{1}', parameters('namePrefix'), variables('token')), 24), variables('storageSuffix'))]",
+        "APPLICATIONINSIGHTS_CONNECTION_STRING": "[reference(resourceId('Microsoft.Insights/components', format('appi-{0}', parameters('namePrefix'))), '2020-02-02').ConnectionString]",
         "APPLICATIONINSIGHTS_AUTHENTICATION_STRING": "Authorization=AAD",
         "TimerSchedule": "[parameters('timerSchedule')]",
         "PackageCache__GalleryEndpoint": "[parameters('galleryEndpoint')]",
@@ -121,20 +121,20 @@
         "PackageCache__StorageMode": "Blob",
         "PackageCache__OutputDirectory": "/tmp/localdependencycache",
         "PackageCache__BlobContainerUrl": "[format('https://{0}/{1}', variables('cacheBlobHost'), variables('cacheContainerName'))]",
-        "PackageCache__BlobBaseUrl": "[if(empty(parameters('publicBaseUrl')), format('https://{0}/{1}', reference(resourceId('Microsoft.Cdn/profiles/afdEndpoints', format('{0}-afd-{1}', parameters('namePrefix'), variables('token')), parameters('frontDoorEndpointName')), '2024-02-01').hostName, variables('cacheContainerName')), parameters('publicBaseUrl'))]"
+        "PackageCache__BlobBaseUrl": "[if(empty(parameters('publicBaseUrl')), format('https://{0}/{1}', reference(resourceId('Microsoft.Cdn/profiles/afdEndpoints', format('afd-{0}', parameters('namePrefix')), parameters('frontDoorEndpointName')), '2024-02-01').hostName, variables('cacheContainerName')), parameters('publicBaseUrl'))]"
       },
       "dependsOn": [
-        "[resourceId('Microsoft.Insights/components', format('{0}-appi-{1}', parameters('namePrefix'), variables('token')))]",
-        "[resourceId('Microsoft.Storage/storageAccounts', take(format('{0}cache{1}', parameters('namePrefix'), variables('token')), 24))]",
-        "[resourceId('Microsoft.Cdn/profiles/afdEndpoints', format('{0}-afd-{1}', parameters('namePrefix'), variables('token')), parameters('frontDoorEndpointName'))]",
+        "[resourceId('Microsoft.Insights/components', format('appi-{0}', parameters('namePrefix')))]",
+        "[resourceId('Microsoft.Storage/storageAccounts', take(format('st{0}ca{1}', parameters('namePrefix'), variables('token')), 24))]",
+        "[resourceId('Microsoft.Cdn/profiles/afdEndpoints', format('afd-{0}', parameters('namePrefix')), parameters('frontDoorEndpointName'))]",
         "[resourceId('Microsoft.Web/sites', variables('functionAppName'))]",
-        "[resourceId('Microsoft.Storage/storageAccounts', take(format('{0}fn{1}', parameters('namePrefix'), variables('token')), 24))]"
+        "[resourceId('Microsoft.Storage/storageAccounts', take(format('st{0}fn{1}', parameters('namePrefix'), variables('token')), 24))]"
       ]
     },
     {
       "type": "Microsoft.OperationalInsights/workspaces",
       "apiVersion": "2023-09-01",
-      "name": "[format('{0}-log-{1}', parameters('namePrefix'), variables('token'))]",
+      "name": "[format('log-{0}', parameters('namePrefix'))]",
       "location": "[parameters('location')]",
       "tags": "[parameters('tags')]",
       "properties": {
@@ -147,23 +147,23 @@
     {
       "type": "Microsoft.Insights/components",
       "apiVersion": "2020-02-02",
-      "name": "[format('{0}-appi-{1}', parameters('namePrefix'), variables('token'))]",
+      "name": "[format('appi-{0}', parameters('namePrefix'))]",
       "location": "[parameters('location')]",
       "tags": "[parameters('tags')]",
       "kind": "web",
       "properties": {
         "Application_Type": "web",
-        "WorkspaceResourceId": "[resourceId('Microsoft.OperationalInsights/workspaces', format('{0}-log-{1}', parameters('namePrefix'), variables('token')))]",
+        "WorkspaceResourceId": "[resourceId('Microsoft.OperationalInsights/workspaces', format('log-{0}', parameters('namePrefix')))]",
         "DisableLocalAuth": true
       },
       "dependsOn": [
-        "[resourceId('Microsoft.OperationalInsights/workspaces', format('{0}-log-{1}', parameters('namePrefix'), variables('token')))]"
+        "[resourceId('Microsoft.OperationalInsights/workspaces', format('log-{0}', parameters('namePrefix')))]"
       ]
     },
     {
       "type": "Microsoft.Storage/storageAccounts",
       "apiVersion": "2023-05-01",
-      "name": "[take(format('{0}fn{1}', parameters('namePrefix'), variables('token')), 24)]",
+      "name": "[take(format('st{0}fn{1}', parameters('namePrefix'), variables('token')), 24)]",
       "location": "[parameters('location')]",
       "tags": "[parameters('tags')]",
       "kind": "StorageV2",
@@ -181,7 +181,7 @@
     {
       "type": "Microsoft.Storage/storageAccounts",
       "apiVersion": "2023-05-01",
-      "name": "[take(format('{0}cache{1}', parameters('namePrefix'), variables('token')), 24)]",
+      "name": "[take(format('st{0}ca{1}', parameters('namePrefix'), variables('token')), 24)]",
       "location": "[parameters('location')]",
       "tags": "[parameters('tags')]",
       "kind": "StorageV2",
@@ -199,7 +199,7 @@
     {
       "type": "Microsoft.Cdn/profiles",
       "apiVersion": "2024-02-01",
-      "name": "[format('{0}-afd-{1}', parameters('namePrefix'), variables('token'))]",
+      "name": "[format('afd-{0}', parameters('namePrefix'))]",
       "location": "global",
       "tags": "[parameters('tags')]",
       "sku": {
@@ -209,7 +209,7 @@
     {
       "type": "Microsoft.Cdn/profiles/afdEndpoints",
       "apiVersion": "2024-02-01",
-      "name": "[format('{0}/{1}', format('{0}-afd-{1}', parameters('namePrefix'), variables('token')), parameters('frontDoorEndpointName'))]",
+      "name": "[format('{0}/{1}', format('afd-{0}', parameters('namePrefix')), parameters('frontDoorEndpointName'))]",
       "location": "global",
       "tags": "[parameters('tags')]",
       "properties": {
@@ -217,13 +217,13 @@
         "autoGeneratedDomainNameLabelScope": "TenantReuse"
       },
       "dependsOn": [
-        "[resourceId('Microsoft.Cdn/profiles', format('{0}-afd-{1}', parameters('namePrefix'), variables('token')))]"
+        "[resourceId('Microsoft.Cdn/profiles', format('afd-{0}', parameters('namePrefix')))]"
       ]
     },
     {
       "type": "Microsoft.Cdn/profiles/originGroups",
       "apiVersion": "2024-02-01",
-      "name": "[format('{0}/{1}', format('{0}-afd-{1}', parameters('namePrefix'), variables('token')), 'cache-storage')]",
+      "name": "[format('{0}/{1}', format('afd-{0}', parameters('namePrefix')), 'cache-storage')]",
       "properties": {
         "loadBalancingSettings": {
           "sampleSize": 4,
@@ -233,13 +233,13 @@
         "sessionAffinityState": "Disabled"
       },
       "dependsOn": [
-        "[resourceId('Microsoft.Cdn/profiles', format('{0}-afd-{1}', parameters('namePrefix'), variables('token')))]"
+        "[resourceId('Microsoft.Cdn/profiles', format('afd-{0}', parameters('namePrefix')))]"
       ]
     },
     {
       "type": "Microsoft.Cdn/profiles/originGroups/origins",
       "apiVersion": "2024-02-01",
-      "name": "[format('{0}/{1}/{2}', format('{0}-afd-{1}', parameters('namePrefix'), variables('token')), 'cache-storage', 'cache-blob')]",
+      "name": "[format('{0}/{1}/{2}', format('afd-{0}', parameters('namePrefix')), 'cache-storage', 'cache-blob')]",
       "properties": {
         "hostName": "[variables('cacheBlobHost')]",
         "originHostHeader": "[variables('cacheBlobHost')]",
@@ -251,17 +251,17 @@
         "enforceCertificateNameCheck": true
       },
       "dependsOn": [
-        "[resourceId('Microsoft.Storage/storageAccounts', take(format('{0}cache{1}', parameters('namePrefix'), variables('token')), 24))]",
-        "[resourceId('Microsoft.Cdn/profiles/originGroups', format('{0}-afd-{1}', parameters('namePrefix'), variables('token')), 'cache-storage')]"
+        "[resourceId('Microsoft.Storage/storageAccounts', take(format('st{0}ca{1}', parameters('namePrefix'), variables('token')), 24))]",
+        "[resourceId('Microsoft.Cdn/profiles/originGroups', format('afd-{0}', parameters('namePrefix')), 'cache-storage')]"
       ]
     },
     {
       "type": "Microsoft.Cdn/profiles/afdEndpoints/routes",
       "apiVersion": "2024-02-01",
-      "name": "[format('{0}/{1}/{2}', format('{0}-afd-{1}', parameters('namePrefix'), variables('token')), parameters('frontDoorEndpointName'), 'cache')]",
+      "name": "[format('{0}/{1}/{2}', format('afd-{0}', parameters('namePrefix')), parameters('frontDoorEndpointName'), 'cache')]",
       "properties": {
         "originGroup": {
-          "id": "[resourceId('Microsoft.Cdn/profiles/originGroups', format('{0}-afd-{1}', parameters('namePrefix'), variables('token')), 'cache-storage')]"
+          "id": "[resourceId('Microsoft.Cdn/profiles/originGroups', format('afd-{0}', parameters('namePrefix')), 'cache-storage')]"
         },
         "patternsToMatch": [
           "[format('/{0}/*', variables('cacheContainerName'))]"
@@ -281,15 +281,15 @@
         }
       },
       "dependsOn": [
-        "[resourceId('Microsoft.Cdn/profiles/afdEndpoints', format('{0}-afd-{1}', parameters('namePrefix'), variables('token')), parameters('frontDoorEndpointName'))]",
-        "[resourceId('Microsoft.Cdn/profiles/originGroups/origins', format('{0}-afd-{1}', parameters('namePrefix'), variables('token')), 'cache-storage', 'cache-blob')]",
-        "[resourceId('Microsoft.Cdn/profiles/originGroups', format('{0}-afd-{1}', parameters('namePrefix'), variables('token')), 'cache-storage')]"
+        "[resourceId('Microsoft.Cdn/profiles/afdEndpoints', format('afd-{0}', parameters('namePrefix')), parameters('frontDoorEndpointName'))]",
+        "[resourceId('Microsoft.Cdn/profiles/originGroups/origins', format('afd-{0}', parameters('namePrefix')), 'cache-storage', 'cache-blob')]",
+        "[resourceId('Microsoft.Cdn/profiles/originGroups', format('afd-{0}', parameters('namePrefix')), 'cache-storage')]"
       ]
     },
     {
       "type": "Microsoft.Web/serverfarms",
       "apiVersion": "2024-04-01",
-      "name": "[format('{0}-plan-{1}', parameters('namePrefix'), variables('token'))]",
+      "name": "[format('asp-{0}', parameters('namePrefix'))]",
       "location": "[parameters('location')]",
       "tags": "[parameters('tags')]",
       "kind": "functionapp",
@@ -312,7 +312,7 @@
         "type": "SystemAssigned"
       },
       "properties": {
-        "serverFarmId": "[resourceId('Microsoft.Web/serverfarms', format('{0}-plan-{1}', parameters('namePrefix'), variables('token')))]",
+        "serverFarmId": "[resourceId('Microsoft.Web/serverfarms', format('asp-{0}', parameters('namePrefix')))]",
         "httpsOnly": true,
         "siteConfig": {
           "minTlsVersion": "1.2"
@@ -321,7 +321,7 @@
           "deployment": {
             "storage": {
               "type": "blobContainer",
-              "value": "[format('{0}{1}', reference(resourceId('Microsoft.Storage/storageAccounts', take(format('{0}fn{1}', parameters('namePrefix'), variables('token')), 24)), '2023-05-01').primaryEndpoints.blob, variables('deploymentContainerName'))]",
+              "value": "[format('{0}{1}', reference(resourceId('Microsoft.Storage/storageAccounts', take(format('st{0}fn{1}', parameters('namePrefix'), variables('token')), 24)), '2023-05-01').primaryEndpoints.blob, variables('deploymentContainerName'))]",
               "authentication": {
                 "type": "SystemAssignedIdentity"
               }
@@ -338,8 +338,8 @@
         }
       },
       "dependsOn": [
-        "[resourceId('Microsoft.Storage/storageAccounts', take(format('{0}fn{1}', parameters('namePrefix'), variables('token')), 24))]",
-        "[resourceId('Microsoft.Web/serverfarms', format('{0}-plan-{1}', parameters('namePrefix'), variables('token')))]"
+        "[resourceId('Microsoft.Storage/storageAccounts', take(format('st{0}fn{1}', parameters('namePrefix'), variables('token')), 24))]",
+        "[resourceId('Microsoft.Web/serverfarms', format('asp-{0}', parameters('namePrefix')))]"
       ]
     },
     {
@@ -349,8 +349,8 @@
       },
       "type": "Microsoft.Authorization/roleAssignments",
       "apiVersion": "2022-04-01",
-      "scope": "[resourceId('Microsoft.Storage/storageAccounts', take(format('{0}fn{1}', parameters('namePrefix'), variables('token')), 24))]",
-      "name": "[guid(resourceId('Microsoft.Storage/storageAccounts', take(format('{0}fn{1}', parameters('namePrefix'), variables('token')), 24)), resourceId('Microsoft.Web/sites', variables('functionAppName')), variables('functionStorageRoles')[copyIndex()])]",
+      "scope": "[resourceId('Microsoft.Storage/storageAccounts', take(format('st{0}fn{1}', parameters('namePrefix'), variables('token')), 24))]",
+      "name": "[guid(resourceId('Microsoft.Storage/storageAccounts', take(format('st{0}fn{1}', parameters('namePrefix'), variables('token')), 24)), resourceId('Microsoft.Web/sites', variables('functionAppName')), variables('functionStorageRoles')[copyIndex()])]",
       "properties": {
         "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('functionStorageRoles')[copyIndex()])]",
         "principalId": "[reference(resourceId('Microsoft.Web/sites', variables('functionAppName')), '2024-04-01', 'full').identity.principalId]",
@@ -358,43 +358,43 @@
       },
       "dependsOn": [
         "[resourceId('Microsoft.Web/sites', variables('functionAppName'))]",
-        "[resourceId('Microsoft.Storage/storageAccounts', take(format('{0}fn{1}', parameters('namePrefix'), variables('token')), 24))]"
+        "[resourceId('Microsoft.Storage/storageAccounts', take(format('st{0}fn{1}', parameters('namePrefix'), variables('token')), 24))]"
       ]
     },
     {
       "type": "Microsoft.Authorization/roleAssignments",
       "apiVersion": "2022-04-01",
-      "scope": "[resourceId('Microsoft.Storage/storageAccounts', take(format('{0}cache{1}', parameters('namePrefix'), variables('token')), 24))]",
-      "name": "[guid(resourceId('Microsoft.Storage/storageAccounts', take(format('{0}cache{1}', parameters('namePrefix'), variables('token')), 24)), resourceId('Microsoft.Web/sites', variables('functionAppName')), variables('roles').storageBlobDataContributor)]",
+      "scope": "[resourceId('Microsoft.Storage/storageAccounts', take(format('st{0}ca{1}', parameters('namePrefix'), variables('token')), 24))]",
+      "name": "[guid(resourceId('Microsoft.Storage/storageAccounts', take(format('st{0}ca{1}', parameters('namePrefix'), variables('token')), 24)), resourceId('Microsoft.Web/sites', variables('functionAppName')), variables('roles').storageBlobDataContributor)]",
       "properties": {
         "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('roles').storageBlobDataContributor)]",
         "principalId": "[reference(resourceId('Microsoft.Web/sites', variables('functionAppName')), '2024-04-01', 'full').identity.principalId]",
         "principalType": "ServicePrincipal"
       },
       "dependsOn": [
-        "[resourceId('Microsoft.Storage/storageAccounts', take(format('{0}cache{1}', parameters('namePrefix'), variables('token')), 24))]",
+        "[resourceId('Microsoft.Storage/storageAccounts', take(format('st{0}ca{1}', parameters('namePrefix'), variables('token')), 24))]",
         "[resourceId('Microsoft.Web/sites', variables('functionAppName'))]"
       ]
     },
     {
       "type": "Microsoft.Authorization/roleAssignments",
       "apiVersion": "2022-04-01",
-      "scope": "[resourceId('Microsoft.Insights/components', format('{0}-appi-{1}', parameters('namePrefix'), variables('token')))]",
-      "name": "[guid(resourceId('Microsoft.Insights/components', format('{0}-appi-{1}', parameters('namePrefix'), variables('token'))), resourceId('Microsoft.Web/sites', variables('functionAppName')), variables('roles').monitoringMetricsPublisher)]",
+      "scope": "[resourceId('Microsoft.Insights/components', format('appi-{0}', parameters('namePrefix')))]",
+      "name": "[guid(resourceId('Microsoft.Insights/components', format('appi-{0}', parameters('namePrefix'))), resourceId('Microsoft.Web/sites', variables('functionAppName')), variables('roles').monitoringMetricsPublisher)]",
       "properties": {
         "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('roles').monitoringMetricsPublisher)]",
         "principalId": "[reference(resourceId('Microsoft.Web/sites', variables('functionAppName')), '2024-04-01', 'full').identity.principalId]",
         "principalType": "ServicePrincipal"
       },
       "dependsOn": [
-        "[resourceId('Microsoft.Insights/components', format('{0}-appi-{1}', parameters('namePrefix'), variables('token')))]",
+        "[resourceId('Microsoft.Insights/components', format('appi-{0}', parameters('namePrefix')))]",
         "[resourceId('Microsoft.Web/sites', variables('functionAppName'))]"
       ]
     },
     {
       "type": "Microsoft.ManagedIdentity/userAssignedIdentities",
       "apiVersion": "2023-01-31",
-      "name": "[format('{0}-deploy', parameters('namePrefix'))]",
+      "name": "[format('id-{0}', parameters('namePrefix'))]",
       "location": "[parameters('location')]",
       "tags": "[parameters('tags')]"
     },
@@ -402,14 +402,14 @@
       "type": "Microsoft.Authorization/roleAssignments",
       "apiVersion": "2022-04-01",
       "scope": "[resourceId('Microsoft.Web/sites', variables('functionAppName'))]",
-      "name": "[guid(resourceId('Microsoft.Web/sites', variables('functionAppName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-deploy', parameters('namePrefix'))), variables('roles').websiteContributor)]",
+      "name": "[guid(resourceId('Microsoft.Web/sites', variables('functionAppName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('id-{0}', parameters('namePrefix'))), variables('roles').websiteContributor)]",
       "properties": {
         "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('roles').websiteContributor)]",
-        "principalId": "[reference(resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-deploy', parameters('namePrefix'))), '2023-01-31').principalId]",
+        "principalId": "[reference(resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('id-{0}', parameters('namePrefix'))), '2023-01-31').principalId]",
         "principalType": "ServicePrincipal"
       },
       "dependsOn": [
-        "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-deploy', parameters('namePrefix')))]",
+        "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('id-{0}', parameters('namePrefix')))]",
         "[resourceId('Microsoft.Web/sites', variables('functionAppName'))]"
       ]
     }
@@ -421,19 +421,19 @@
     },
     "deployIdentityName": {
       "type": "string",
-      "value": "[format('{0}-deploy', parameters('namePrefix'))]"
+      "value": "[format('id-{0}', parameters('namePrefix'))]"
     },
     "cacheStorageAccountName": {
       "type": "string",
-      "value": "[take(format('{0}cache{1}', parameters('namePrefix'), variables('token')), 24)]"
+      "value": "[take(format('st{0}ca{1}', parameters('namePrefix'), variables('token')), 24)]"
     },
     "publicBaseUrl": {
       "type": "string",
-      "value": "[if(empty(parameters('publicBaseUrl')), format('https://{0}/{1}', reference(resourceId('Microsoft.Cdn/profiles/afdEndpoints', format('{0}-afd-{1}', parameters('namePrefix'), variables('token')), parameters('frontDoorEndpointName')), '2024-02-01').hostName, variables('cacheContainerName')), parameters('publicBaseUrl'))]"
+      "value": "[if(empty(parameters('publicBaseUrl')), format('https://{0}/{1}', reference(resourceId('Microsoft.Cdn/profiles/afdEndpoints', format('afd-{0}', parameters('namePrefix')), parameters('frontDoorEndpointName')), '2024-02-01').hostName, variables('cacheContainerName')), parameters('publicBaseUrl'))]"
     },
     "manifestUrl": {
       "type": "string",
-      "value": "[format('{0}/latest/psgallery-cache.manifest.json', if(empty(parameters('publicBaseUrl')), format('https://{0}/{1}', reference(resourceId('Microsoft.Cdn/profiles/afdEndpoints', format('{0}-afd-{1}', parameters('namePrefix'), variables('token')), parameters('frontDoorEndpointName')), '2024-02-01').hostName, variables('cacheContainerName')), parameters('publicBaseUrl')))]"
+      "value": "[format('{0}/latest/psgallery-cache.manifest.json', if(empty(parameters('publicBaseUrl')), format('https://{0}/{1}', reference(resourceId('Microsoft.Cdn/profiles/afdEndpoints', format('afd-{0}', parameters('namePrefix')), parameters('frontDoorEndpointName')), '2024-02-01').hostName, variables('cacheContainerName')), parameters('publicBaseUrl')))]"
     }
   }
 }

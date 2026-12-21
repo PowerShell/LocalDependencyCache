@@ -33,7 +33,7 @@
         "identity": {
           "type": "userAssigned",
           "userAssignedIdentities": [
-            "/subscriptions/__SUBSCRIPTION_ID__/resourceGroups/rg-localdependencycache/providers/Microsoft.ManagedIdentity/userAssignedIdentities/ldcache-deploy"
+            "/subscriptions/__SUBSCRIPTION_ID__/resourceGroups/rg-localdependencycache/providers/Microsoft.ManagedIdentity/userAssignedIdentities/id-localdepcache"
           ]
         }
       }

@@ -7,9 +7,9 @@ param location string
 param resourceGroupName string = 'rg-localdependencycache'
 
 @minLength(3)
-@maxLength(12)
-@description('Short lowercase prefix used in resource names.')
-param namePrefix string = 'ldcache'
+@maxLength(16)
+@description('Short lowercase prefix used in resource names (<type>-<namePrefix>). The Function App name is global, so each environment needs its own prefix.')
+param namePrefix string = 'localdepcache'
 
 @description('CRON schedule for the sync timer (six fields, UTC). Each run rebuilds the cache in seconds.')
 param timerSchedule string = '0 0 * * * *'
