@@ -1,5 +1,8 @@
 // Defaults to the resource group's location; Ev2 creates the resource group in the region set in its service model.
 param location string = resourceGroup().location
+// 'st<namePrefix>func' must fit the 24-character storage account limit.
+@minLength(3)
+@maxLength(16)
 param namePrefix string
 param timerSchedule string
 param galleryEndpoint string
@@ -11,11 +14,10 @@ param publicBaseUrl string
 param frontDoorEndpointName string
 param tags object
 
-var token = uniqueString(resourceGroup().id)
 var storageSuffix = environment().suffixes.storage
 var cacheContainerName = 'cache'
 var deploymentContainerName = 'app-package'
-var functionAppName = '${namePrefix}-func-${token}'
+var functionAppName = 'func-${namePrefix}'
 
 var roles = {
   storageBlobDataOwner: 'b7e6dc6d-f1e8-4753-8033-0f276bb0955b'
@@ -31,7 +33,7 @@ var roles = {
 // ---------------------------------------------------------------------------
 
 resource logAnalytics 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
-  name: '${namePrefix}-log-${token}'
+  name: 'log-${namePrefix}'
   location: location
   tags: tags
   properties: {
@@ -41,7 +43,7 @@ resource logAnalytics 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
 }
 
 resource appInsights 'Microsoft.Insights/components@2020-02-02' = {
-  name: '${namePrefix}-appi-${token}'
+  name: 'appi-${namePrefix}'
   location: location
   tags: tags
   kind: 'web'
@@ -57,7 +59,8 @@ resource appInsights 'Microsoft.Insights/components@2020-02-02' = {
 // ---------------------------------------------------------------------------
 
 resource functionStorage 'Microsoft.Storage/storageAccounts@2023-05-01' = {
-  name: take('${namePrefix}fn${token}', 24)
+  // Storage account names allow no hyphens, so the type prefix is 'st' with no separator.
+  name: 'st${namePrefix}func'
   location: location
   tags: tags
   kind: 'StorageV2'
@@ -85,7 +88,7 @@ resource functionStorage 'Microsoft.Storage/storageAccounts@2023-05-01' = {
 // ---------------------------------------------------------------------------
 
 resource cacheStorage 'Microsoft.Storage/storageAccounts@2023-05-01' = {
-  name: take('${namePrefix}cache${token}', 24)
+  name: 'st${namePrefix}'
   location: location
   tags: tags
   kind: 'StorageV2'
@@ -117,7 +120,7 @@ var cacheBlobHost = '${cacheStorage.name}.blob.${storageSuffix}'
 // ---------------------------------------------------------------------------
 
 resource frontDoor 'Microsoft.Cdn/profiles@2024-02-01' = {
-  name: '${namePrefix}-afd-${token}'
+  name: 'afd-${namePrefix}'
   location: 'global'
   tags: tags
   sku: { name: 'Standard_AzureFrontDoor' }
@@ -202,7 +205,7 @@ var effectiveBaseUrl = empty(publicBaseUrl)
 // ---------------------------------------------------------------------------
 
 resource plan 'Microsoft.Web/serverfarms@2024-04-01' = {
-  name: '${namePrefix}-plan-${token}'
+  name: 'asp-${namePrefix}'
   location: location
   tags: tags
   kind: 'functionapp'
@@ -324,7 +327,7 @@ resource appInsightsRoleAssignment 'Microsoft.Authorization/roleAssignments@2022
 
 // Fixed name so the Ev2 rollout parameters can reference it; identity names are unique per resource group.
 resource deployIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = {
-  name: '${namePrefix}-deploy'
+  name: 'id-${namePrefix}'
   location: location
   tags: tags
 }

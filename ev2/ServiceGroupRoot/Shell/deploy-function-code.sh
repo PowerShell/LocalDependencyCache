@@ -4,7 +4,7 @@
 # Environment (from Parameters/DeployFunctionCode.Rollout.Parameters.json):
 #   RESOURCE_GROUP        resource group Ev2 deployed the infrastructure into
 #   FUNCTION_PACKAGE_SAS  read-only SAS URL for Build/functionapp.zip
-# Runs as the ldcache-deploy user-assigned identity (Website Contributor on the Function App).
+# Runs as the id-localdepcache user-assigned identity (Website Contributor on the Function App).
 
 set -euo pipefail
 

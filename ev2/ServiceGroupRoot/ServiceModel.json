@@ -41,7 +41,7 @@
   "serviceResourceGroups": [
     {
       "azureResourceGroupName": "rg-localdependencycache",
-      "location": "West US 2",
+      "location": "East US",
       "instanceOf": "LocalDependencyCache-SRGDef",
       "azureSubscriptionId": "__SUBSCRIPTION_ID__",
       "serviceResources": [
