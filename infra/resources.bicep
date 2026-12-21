@@ -1,5 +1,8 @@
 // Defaults to the resource group's location; Ev2 creates the resource group in the region set in its service model.
 param location string = resourceGroup().location
+// 'st<namePrefix>func' must fit the 24-character storage account limit.
+@minLength(3)
+@maxLength(16)
 param namePrefix string
 param timerSchedule string
 param galleryEndpoint string
@@ -11,7 +14,6 @@ param publicBaseUrl string
 param frontDoorEndpointName string
 param tags object
 
-var token = uniqueString(resourceGroup().id)
 var storageSuffix = environment().suffixes.storage
 var cacheContainerName = 'cache'
 var deploymentContainerName = 'app-package'
@@ -57,8 +59,8 @@ resource appInsights 'Microsoft.Insights/components@2020-02-02' = {
 // ---------------------------------------------------------------------------
 
 resource functionStorage 'Microsoft.Storage/storageAccounts@2023-05-01' = {
-  // Storage account names are global, lowercase alphanumeric, and at most 24 characters, so they keep a short hash.
-  name: take('st${namePrefix}fn${token}', 24)
+  // Storage account names allow no hyphens, so the type prefix is 'st' with no separator.
+  name: 'st${namePrefix}func'
   location: location
   tags: tags
   kind: 'StorageV2'
@@ -86,7 +88,7 @@ resource functionStorage 'Microsoft.Storage/storageAccounts@2023-05-01' = {
 // ---------------------------------------------------------------------------
 
 resource cacheStorage 'Microsoft.Storage/storageAccounts@2023-05-01' = {
-  name: take('st${namePrefix}ca${token}', 24)
+  name: 'st${namePrefix}'
   location: location
   tags: tags
   kind: 'StorageV2'
