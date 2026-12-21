@@ -23,6 +23,9 @@
     "publicBaseUrl": {
       "value": ""
     },
+    "frontDoorEndpointName": {
+      "value": "psgallery-depcache"
+    },
     "tags": {
       "value": {
         "application": "LocalDependencyCache"

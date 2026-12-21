@@ -30,6 +30,11 @@ param instanceMemoryMB int = 2048
 @description('Optional public base URL for cache files (for example a custom domain on Front Door). Defaults to the Front Door endpoint.')
 param publicBaseUrl string = ''
 
+@minLength(2)
+@maxLength(46)
+@description('Front Door endpoint name. PSResourceGet hard-codes the production host name, so use a different name outside production.')
+param frontDoorEndpointName string = 'psgallery-depcache'
+
 param tags object = {
   application: 'LocalDependencyCache'
 }
@@ -52,6 +57,7 @@ module resources 'resources.bicep' = {
     retainVersions: retainVersions
     instanceMemoryMB: instanceMemoryMB
     publicBaseUrl: publicBaseUrl
+    frontDoorEndpointName: frontDoorEndpointName
     tags: tags
   }
 }
