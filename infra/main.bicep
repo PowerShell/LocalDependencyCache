@@ -33,7 +33,7 @@ param publicBaseUrl string = ''
 @minLength(2)
 @maxLength(46)
 @description('Front Door endpoint name. PSResourceGet hard-codes the production host name, so use a different name outside production.')
-param frontDoorEndpointName string = 'psgallery-depcache'
+param frontDoorEndpointName string = 'psg-localdependencycache'
 
 param tags object = {
   application: 'LocalDependencyCache'

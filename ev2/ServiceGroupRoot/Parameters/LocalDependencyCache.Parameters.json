@@ -24,7 +24,7 @@
       "value": ""
     },
     "frontDoorEndpointName": {
-      "value": "psgallery-depcache"
+      "value": "psg-localdependencycache"
     },
     "tags": {
       "value": {
